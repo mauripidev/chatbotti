@@ -1,0 +1,135 @@
+# UniqTec Chatbot TI — histórico, arquitetura e continuidade
+
+Data do checkpoint: 26/12/2026. Este documento resume o contexto funcional/técnico discutido no ChatGPT e a fase inicial implementada. Leia também AGENTS.md e README.md. O estado local poderá ter evoluído; confira antes de modificar.
+
+## 1. Objetivo e requisitos
+Construir chatbot web de autoatendimento em PT-BR, para que pessoas sem conhecimentos técnicos descrevam sintomas de informática em linguagem natural. Identificar o problema da base, fazer perguntas complementares quando houver ambiguidade, apresentar exclusivamente procedimentos aprovados da planilha (uma etapa por vez), perguntar se resolveu, registrar atendimento, permitir avaliação e encaminhar a técnico quando não houver solução adequada. Não inventar respostas nem tomar decisão de alto risco por confiança do modelo.
+Interface responsiva Vue/PrimeVue: chat com texto livre, opções de assistência/confirmar diagnóstico, botões “resolvido”, “continuar”, “preciso de técnico”; painel administrativo para gerenciar categorias/problemas/soluções e revisão, importações, histórico e relatórios.
+As decisões fixas de stack, segurança e nomenclatura estão em AGENTS.md.
+
+## 2. Base real e modelagem
+Arquivo fornecido: Issues.xlsx; cópia original no projeto da Fase 1 em backend/src/main/resources/base/Issues.xlsx.
+Aba EXCLUSIVA: «Problemas e Soluções», colunas ID, Categoria, Problema, Solução.
+- 256 registros (IDs 1 a 256, únicos), 17 categorias, nenhum campo obrigatório vazio, nenhuma descrição exatamente duplicada. 1.556 etapas numeradas detectadas; média de 6,1 etapas por solução. Pode haver sobreposição semântica entre descrições. Preserve original integral, Unicode, ID de origem, categoria e ordem das etapas.
+- Outras abas: Instruções e Resumo por Categoria. Não usar como fonte dos problemas/soluções.
+- Categorias e contagens: Sistema Operacional 81; Notebook 33; Internet / Roteador 24; Hardware - Placa-mãe / Fonte 20; Hardware - GPU / Display 15; Hardware - Armazenamento 13; Periféricos - Impressora 10; Periféricos - Áudio 10; Hardware - RAM 8; Periféricos - Monitor 8; Hardware - CPU 7; Periféricos - Teclado/Mouse 7; Hardware 5; Periféricos 5; Periféricos - Webcam 4; Rede Local / Cabo 3; Segurança / Malware 3.
+- Proposta de agrupamento: Sistema Operacional 81, Hardware 68, Periféricos 44, Notebook 33, Internet/Roteador 24, Rede Local/Cabo 3, Segurança/Malware 3. Preservar categorias originais.
+- Registro real ID 150: categoria Periféricos - Impressora; relato “Impressora aparece offline mesmo ligada e conectada.”. O ID fictício PROB_001 usado no teste de Laya **não é** o ID real da planilha.
+- Modelagem proposta: grupos_categoria, categorias, problemas (id, id_origem unique, categoria_id, descricao, solucao_original, ativo, revisão), etapas_solucao (problema_id, ordem, instrucao, risco, revisão), atendimentos, mensagens, diagnosticos, etapas_atendimento, usuarios, perfis_acesso, avaliacoes, importacoes_planilha, registros_auditoria. Ajustar ao código existente antes de criar novas entidades. Preservar dados em novas migrações Flyway.
+- Níveis de risco a revisar tecnicamente: baixo (verificações simples), moderado (serviços/drivers, confirmar autorização), alto (BIOS, TPM, formatar, partições, firewall, componentes físicos e afins). Todos os procedimentos importados começam pendentes de revisão; não considerar apenas palavras-chave como aprovação.
+
+## 3. Laya — instância e contrato real
+Repo: https://github.com/NandhaKishorM/laya
+Usuário já executou Laya Serve em CPU local, http://localhost:8000. Não confundir localhost do Windows com o ambiente remoto.
+OpenAPI em http://localhost:8000/openapi.json, OpenAPI 3.1.0, título laya-serve, info.version 0.1.0 (versão da API declarada, não prova da versão do pacote ou modelo). Endpoints confirmados no contrato: GET /health; POST /v1/route; POST /v1/systemone; POST /v1/systemone/batch. Authorization opcional na especificação; bearer token se configurado. Schemas do corpo de inferência não são declarados no OpenAPI.
+Resposta real de health: status ok, device cpu, loaded inicialmente vazio, revisions/checkpoint_devices/cpu_fallbacks objetos, device_is_preference true.
+A requisição testada pelo usuário no PowerShell:
+
+```json
+{
+  "state": {"relato": "Minha impressora aparece offline"},
+  "questions": {
+    "problema": {
+      "type": "choice",
+      "instructions": "Identifique o problema de TI relatado.",
+      "criteria": {
+        "PROB_001": "Impressora offline",
+        "PROB_002": "Impressora sem papel",
+        "PROB_003": "Computador lento",
+        "PROB_004": "Falha de internet",
+        "OUTRO": "Nenhuma das alternativas"
+      }
+    }
+  }
+}
+```
+
+Resposta observada (campos relevantes):
+```json
+{
+  "model": "laya-rl-agent",
+  "answers": {
+    "problema": {
+      "type": "choice",
+      "choice": "PROB_001",
+      "probabilities": {"PROB_002": 0.0397, "OUTRO": 0.039, "PROB_004": 0.1191, "PROB_001": 0.6947, "PROB_003": 0.1075},
+      "confidence": 0.3781,
+      "answer_confidence": 0.6947,
+      "action": {"act_probability": 1.0},
+      "x_jev_confidence": 0.6184
+    }
+  },
+  "usage": {
+    "input_tokens": 80,
+    "output_tokens": 0,
+    "state_tokens": 11,
+    "state_tokens_dropped": 0,
+    "truncated": false,
+    "truncated_questions": []
+  },
+  "routing": {
+    "model": "multilingual",
+    "repo": "convaiinnovations/laya/multilingual",
+    "reason": "Latin script, language not identified and no non-English letters; using default (multilingual)",
+    "detection": {"script":"latin","script_profile":{"latin":1.0},"language":null,"is_english":true,"language_decided":true,"diacritic_rate":0.0,"non_latin_fraction":0.0,"mixed_segment":null},
+    "workflow": null
+  }
+}
+```
+A resposta real não tem route, abstain ou prediction_set. Não dependa desses campos; routing identifica modelo, não decisão de atendimento. Usar answer_confidence para avaliar classificação, verificar validade do ID, margem entre candidatos e truncamento. Não confundir confidence com answer_confidence ou act_probability. Usar probabilidade como heurística, não garantia.
+Para testar em PowerShell, construir corpo via ConvertTo-Json -Depth 10 e Invoke-RestMethod -Method Post -Uri http://localhost:8000/v1/systemone -ContentType application/json -Body ([System.Text.Encoding]::UTF8.GetBytes($body)); use dados reais autorizados e sem credenciais.
+Estratégia: seleção textual de candidatos (PostgreSQL full-text search e similaridade, com fallback global), classificação hierárquica por grupos quando útil; enviar apenas shortlist pequena com IDs reais + OUTRO. Nunca enviar os 256 itens em uma pergunta. A quantidade de opções e tokens depende do modelo/versão, validar com instância local. Não usar limite do Jev. Se base ou Laya mudar, medir novamente em PT-BR.
+Limiares provisórios propostos (não calibrados): >=0,80 apresenta solução somente após validar risco/revisão e evidência; >=0,55 e <0,80 confirma diagnóstico; <0,55 pergunta mais detalhes; OUTRO, identificador inválido, baixa margem, truncamento ou indisponibilidade encaminham/reprocessam conforme o caso. Não expor score ao usuário como certeza. Em baixa confiança, não adivinhar. Após cada etapa, perguntar se resolveu; não apresentar procedimento arriscado sem técnico.
+Laya configurável via LAYA_BASE_URL (default http://localhost:8000), LAYA_API_KEY, LAYA_CONNECT_TIMEOUT, LAYA_READ_TIMEOUT. Se back-end em Docker e Laya no host Windows, configurar conectividade entre container e host em vez de localhost. Não expor tokens.
+
+## 4. Estado entregue da fase inicial
+Arquivo ZIP da Fase 1 foi disponibilizado ao usuário. Espera-se que tenha sido extraído na raiz C:\projetos\chatbotti, mas inspecione antes de assumir.
+- backend/pom.xml, pacote br.com.uniqtec.chatbotti, Spring Boot 4.2.1, Java 25, Spring Modulith 2.2, wrappers para Windows/Linux.
+- src/main/java/.../ChatbotApplication.java, módulos conhecimento (Problema, ProblemaRepository, LeitorPlanilha, ImportacaoInicial, CatalogoController) e integracao/laya (LayaClient, LayaConfiguration, LayaStatusController).
+- Flyway V1__base_conhecimento.sql: tabela inicial problemas, id interno gerado, id_origem único, categoria string, descricao, solucao_original, revisado boolean default false. Não sobrescrever V1 se aplicada.
+- ImportacaoInicial lê a aba correta via Apache POI, valida cabeçalho/campos/IDs e importa transacionalmente em banco vazio; se já populado ignora (a reimportação real ainda falta). Soluções preservadas; catálogo não retorna conteúdo de procedimentos.
+- API: GET /api/conhecimento (total, categorias, itens, filtros busca/categoria); GET /api/laya/status (disponivel/dispositivo com falhas tratadas); actuator health.
+- Frontend Vue/TypeScript/PrimeVue: painel de catálogo filtrável, paginado, situação de revisão e status Laya; não há conversa ou diagnóstico real ainda. Porta dev 5173, proxy /api para 8081; backend vinculado 127.0.0.1 (8081), PostgreSQL 5432 local.
+- compose.yaml postgres:17, volume persistente e portas loopback. .env.example e README.md.
+- Verificações feitas no ambiente remoto: Temurin 25.0.5.1 e Maven 3.10.2 compilaram Java; 4 testes aprovados (LeitorPlanilhaTest, ArquiteturaTest, dois de status com cliente simulado); npm run build aprovado (Vue/TS/Vite, aviso de chunk JS grande); planilha comparada byte a byte com original. Não houve teste com PostgreSQL real, chamada do backend ao Laya do Windows ou teste visual no navegador (binário indisponível). Não confundir resultado original do teste manual do Laya com integração completa.
+- Nem autenticação, reimportação verdadeira, modelo normalizado, classificação POST, conversa, auditoria, revisão por etapa, deploy nem fluxo ponta a ponta foram concluídos. Não publicar aplicação atual.
+
+## 5. Roadmap e tarefa imediata
+
+Fase 1: Fundação e infraestrutura — implementada; primeiro validar no Windows: JDK, Docker Compose, API, frontend, Laya, leitura 256/17 e testes.
+Fase 2: Base de conhecimento — parcialmente iniciada; completar a seguir:
+1. Inspecionar código, Git, dados e V1 existente. Validar execução local. Se falhar, corrigir antes de avançar.
+2. Criar migração nova e entidades para grupos/categorias, problemas, etapas numeradas com ID original, ordem, texto e status de revisão/risco. Migrar sem perder dados.
+3. Implementar importação idempotente/versionada: comparar ID de origem/conteúdo, relatório de inseridos/atualizados/inalterados/rejeitados, transação, persistência de histórico, não apagar registros por ausência sem regra/confirmacão, invalidar aprovação quando conteúdo muda. Validar arquivo/aba/cabeçalho/duplicações e preservar texto original. Não executar instruções da planilha.
+4. Implementar manutenção e revisão controladas, sem publicar procedimentos pendentes. Para endpoints administrativos com mutação, adicionar autenticação/autorização apropriadas antes de expô-los; manter escopo local. Revisão por etapa e risco com intervenção humana.
+5. Atualizar catálogo, filtros e visualização administrativa; não retornar conteúdo restrito a usuário não autorizado.
+6. Testar importação duplicada, alterações, erro de dados, rollback, migração em base existente, segurança da publicação e contagem de 256 problemas/17 categorias/1.556 etapas esperadas no arquivo original. Adicionar teste de integração PostgreSQL com Testcontainers se Docker disponível.
+7. Registrar documentação e resultados neste arquivo.
+
+Fase 3: integração completa Laya (DTOs reais Choice/usage/routing, HTTP Service Client, POST /v1/systemone, timeouts, validações e testes de contrato com mock/instância real).
+Fase 4: diagnóstico (shortlist, classificação, critérios calibrados, perguntas complementares, validação/retentativa controlada, fallback manual).
+Fase 5: motor de atendimento (etapas aprovadas, confirmação, status, segurança, sessão, resumo para técnico).
+Fase 6: chatbot conversacional Vue/PrimeVue, acessibilidade e responsividade.
+Fase 7: painel administrativo completo.
+Fase 8: segurança e autenticação completas (proteção básica desde as primeiras fases).
+Fase 9: relatórios (taxa de resolução, problemas recorrentes, satisfação, tempo, encaminhamentos).
+Fase 10: calibração e testes (dataset PT-BR real/autorizado, separado treino/validação, precisão/cobertura/rejeição por categoria e risco, integração real, carga e erros).
+Fase 11: deploy e observabilidade (Docker, Nginx, segredos, HTTPS, backup/restore, métricas e documentação).
+
+## 6. Critérios de continuidade
+Ao final de cada sessão, atualizar este checkpoint com fase concluída/parcial/pendente, arquivos alterados, comandos e resultados, problemas em aberto, decisões novas e próximo passo. Não substituir história verificada por presunções. Se já houver alterações locais ou arquivos de instrução, reconciliar; não sobrescrever.
+
+## 7. Validação local da Fase 1
+Em 26/12/2026, Docker Compose saudável em 127.0.0.1:5433 (5432 ocupada). SQL confirmou 256 problemas, 17 categorias, 1.556 marcadores e zero revisados. mvnw.cmd test passou nos 4 testes em Zulu 25.0.2 e 26.0.1 (padrão da máquina). npm.cmd run build passou com Node 22.14 e dependências instaladas, aviso de chunk de 731 kB. Vite 5173 HTTP 200, proxy do catálogo 256/17, actuator 8081 UP, Laya /health ok e /api/laya/status disponível em CPU. Serviços existentes, Spring em Java 26. Sem inferência ou teste visual nesta etapa. Próximo passo: Fase 2.
+
+## 8. Fase 2 — checkpoint de 26/12/2026
+
+Implementada e validada no banco e na API. Validação visual pendente. Este checkpoint atualiza o estado histórico das seções 4 e 5.
+
+- V2__normalizacao.sql aplicada com Flyway sobre a V1 populada, preservando IDs, categoria textual, solução integral e revisão anterior. Tabelas grupos_categoria, categorias, etapas_solucao, importacoes_planilha e registros_auditoria. Problema ganhou vínculo normalizado, estado e versão. Entidades Categoria, GrupoCategoria e EtapaSolucao. Agrupamento por prefixos Hardware e Periféricos, demais nomes originais. SQL local após a migração confirmou 7 grupos, 17 categorias, 256 problemas e 1.556 etapas, todas pendentes. V1 e Issues.xlsx intactos.
+- LeitorPlanilha, ImportacaoInicial e Importador usam a aba exclusiva e o arquivo configurado. Reimportação explícita com JdbcTemplate e TransactionTemplate no módulo conhecimento, serialização das escritas, versão por problema, histórico de lotes e auditoria de mudanças. Arquivo inválido conta como uma rejeição, falha de integridade rejeita o lote. Não há exclusão por ausência. Mudanças invalidam a revisão e recriam as etapas. Histórico de eventos e versões, sem cópias integrais de cada versão passada. A migração da base preexistente não cria lote retroativo.
+- CatalogoController e App.vue filtram grupo e revisão, omitem inativos e instruções. AdministracaoController, AcessoTecnico, application.properties e Administracao.vue implementam /api/admin, reimportação, histórico, ativação e revisão humana com controle de versão. Risco alto impede liberação. A edição do conteúdo é exclusiva via planilha. README atualizado. Administração desativada sem CHATBOTTI_ADMIN_TOKEN de pelo menos 32 caracteres. Bearer técnico local único, sem identidade individual. Não publicar. Autorização para risco moderado e encaminhamento efetivo ao técnico pertencem ao motor futuro.
+- pom.xml e BasePostgresTest com Testcontainers PostgreSQL 17. Após limpar classes incompatíveis e concluir gravação das entidades, mvnw.cmd clean test passou. Suíte ampliada com mvnw.cmd test em Zulu 25.0.2 passou nos 5 testes, zero falhas e omissões. Integração cobre migração da V1 com planilha real, 256 inalterados, ID duplicado, rollback após erro na segunda linha, inserção, alteração, ausência, invalidação, HTTP real com acesso negado e permitido, revisão e conflito 409. Mutações de teste só no banco descartável.
+- Corrigido erro TypeScript no tratamento de resposta vazia. npm.cmd run build passou (chunk 736 kB). git diff --check sem erros. Processos anteriores 8081/5173 preservados. Verificação temporária com SERVER_PORT=8082 e mvnw.cmd spring-boot:run em Java 25, Vite 5174 com proxy 8082. Actuator UP, catálogo 256 com grupo, Laya CPU disponível, componente Vue HTTP 200 e administração sem configuração 403. Portas padrão continuam 8081/5173 e exigem reinício do backend antigo. O acesso automatizado ao navegador estava indisponível.
+
+Próximo passo: conferir visualmente os filtros e a área técnica em ambiente de teste, sem aprovar a base real. Depois iniciar Fase 3 conforme seção 3. Continuam pendentes revisão técnica humana, autenticação individual, testes de interface, otimização de bundle e demais fases. Nenhum POST de classificação realizado nesta etapa.

@@ -7,18 +7,25 @@ import Tag from 'primevue/tag'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Message from 'primevue/message'
-type Item = { id:number; categoria:string; problema:string; revisado:boolean }
+import Administracao from './Administracao.vue'
+type Item = { id:number; categoria:string; problema:string; revisado:boolean; grupo:string }
 type Catalogo = { total:number; categorias:Record<string,number>; itens:Item[] }
 type Status = { disponivel:boolean; dispositivo:string|null }
 const dados=ref<Catalogo|null>(null)
 const status=ref<Status|null>(null)
 const busca=ref('')
 const categoria=ref('')
+const grupo=ref('')
+const situacao=ref('')
+const grupos=computed(()=>['',...new Set(dados.value?.itens.map(p=>p.grupo))])
 const carregando=ref(false)
 const erro=ref('')
 const opcoes=computed(()=>[{label:'Todas as categorias',value:''},...Object.entries(dados.value?.categorias??{}).map(([k,v])=>({label:k+' ('+v+')',value:k}))])
 const normalizar=(v:string)=>v.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR')
-const filtrados=computed(()=> (dados.value?.itens??[]).filter(p=>(!categoria.value||p.categoria===categoria.value)&& normalizar(p.problema+' '+p.categoria+' '+p.id).includes(normalizar(busca.value.trim()))))
+const filtrados=computed(()=> (dados.value?.itens??[]).filter(p=>
+  (!categoria.value||p.categoria===categoria.value) && (!grupo.value||p.grupo===grupo.value) &&
+  (!situacao.value||p.revisado===(situacao.value==='Revisado')) &&
+  normalizar(p.problema+' '+p.categoria+' '+p.id).includes(normalizar(busca.value.trim()))))
 async function carregar(){
   carregando.value=true; erro.value=''; status.value=null
   const controller=new AbortController()
@@ -48,6 +55,10 @@ onMounted(carregar)
       </section>
       <section class="panel" id="catalogo"><div class="panel-title"><div><h2>Problemas cadastrados</h2><p>Somente procedimentos revisados poderão ser publicados no futuro chatbot.</p></div><Tag severity="info" value="Catálogo"/></div>
       <div class="filters"><label class="search"><i class="pi pi-search"/><InputText v-model="busca" placeholder="Buscar por problema ou ID" aria-label="Buscar por problema ou ID"/></label><Select v-model="categoria" :options="opcoes" optionLabel="label" optionValue="value" aria-label="Filtrar por categoria" class="category"/></div>
+      <div class="filters">
+        <Select v-model="grupo" :options="grupos" :optionLabel="(g:string)=>g||'Todos os grupos'" aria-label="Grupo"/>
+        <Select v-model="situacao" :options="['','Pendente','Revisado']" :optionLabel="(s:string)=>s||'Todas as revisões'" aria-label="Revisão"/>
+      </div>
       <DataTable :value="filtrados" :loading="carregando" paginator :rows="10" :rowsPerPageOptions="[10,25,50]" stripedRows responsiveLayout="scroll" dataKey="id">
         <template #empty>{{erro?'Base não disponível.':'Nenhum problema encontrado.'}}</template>
         <Column field="id" header="ID" sortable style="width:80px"/>
@@ -56,7 +67,8 @@ onMounted(carregar)
         <Column header="Revisão" style="min-width:145px"><template #body="{data}"><Tag :severity="data.revisado?'success':'warn'" :value="data.revisado?'Revisado':'Pendente'"/></template></Column>
       </DataTable>
       </section>
-      <footer>UniqTec Chatbot TI · Fundação do projeto</footer>
+      <Administracao @alterado="carregar"/>
+      <footer>UniqTec Chatbot TI · Base de conhecimento</footer>
     </main>
   </div>
 </template>

@@ -17,6 +17,14 @@ class Problema {
     private String solucaoOriginal;
     @Column(nullable=false)
     private boolean revisado;
+    private boolean ativo=true;
+    private long versao;
+    @ManyToOne(optional=false)
+    @JoinColumn(name="categoria_id")
+    private Categoria classificacao;
+
+    boolean ativo(){return ativo;}
+    String grupo(){return classificacao.grupo.nome;}
 
     protected Problema() {}
     Problema(long origem, String categoria, String descricao, String solucao) {

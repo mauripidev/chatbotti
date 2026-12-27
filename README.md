@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 1
+# UniqTec Chatbot TI — fase 2
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -47,17 +47,25 @@ Invoke-RestMethod http://127.0.0.1:8081/api/conhecimento
 Invoke-RestMethod http://127.0.0.1:8081/api/laya/status
 ```
 
-O primeiro startup importa automaticamente a planilha em um banco vazio. Para utilizar outra fonte, defina `IMPORTACAO_ARQUIVO=file:/caminho/Issues.xlsx`. Em um banco já populado a importação inicial é ignorada; atualização/versionamento e revisão administrativa serão implementados na próxima fase. O bootstrap foi pensado para uma única instância local.
+O primeiro startup importa automaticamente a planilha em um banco vazio. Para apontar para uma cópia autorizada, defina `IMPORTACAO_ARQUIVO=file:/caminho/Issues.xlsx`. Em um banco já populado, a V2 normaliza os dados existentes e o bootstrap não reimporta. Use o painel para reimportar explicitamente. O teste de integração requer Docker Desktop e cria PostgreSQL 17 temporário com Testcontainers.
 
 O frontend usa o proxy do Vite para a porta 8081. Se modificar a porta da API, ajuste o proxy. Para alterar a URL do Laya, defina `LAYA_BASE_URL`; se configurou bearer token no Laya, defina `LAYA_API_KEY` no terminal do back-end. Não grave tokens no Git.
 
 ## Limites de segurança e escopo
 
-A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vinculados ao loopback por padrão). Não publicar na internet: autenticação/autorização, auditoria, revisão por etapa, proteção da API e deploy serão fases posteriores. As credenciais padrão são estritamente locais; configure credenciais adequadas antes de qualquer implantação. Não há geração de procedimentos, diagnóstico automático, abertura de chamados nem execução de comandos nesta versão. O painel de disponibilidade do Laya confirma apenas saúde, não a precisão do diagnóstico.
+A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vinculados ao loopback por padrão). Não publicar na internet. As credenciais padrão são estritamente locais. Não há geração de procedimentos, diagnóstico automático, abertura de chamados nem execução de comandos nesta versão. O painel de disponibilidade do Laya confirma apenas saúde.
+
+## Revisão técnica e importações
+
+Por padrão a administração fica desativada. Para habilitar, forneça ao processo Spring a variável de ambiente `CHATBOTTI_ADMIN_TOKEN` com um segredo aleatório exclusivo de pelo menos 32 caracteres, gerado em um gerenciador de senhas. Não o grave em arquivos, histórico de comandos ou variáveis VITE. Reinicie o backend. Abra “Revisão técnica e importações” no painel local e autentique-se com essa credencial. Use “Sair” ao terminar. O cliente mantém a chave em memória. A API exige Bearer em /api/admin. A credencial única representa o papel técnico local e não identifica pessoas.
+
+O painel permite ativar ou desativar problemas, classificar cada etapa, manter pendências e consultar os últimos 20 lotes. Risco alto bloqueia o autoatendimento. Risco moderado exigirá autorização no fluxo futuro. O catálogo público não inclui instruções. A edição de conteúdo ocorre exclusivamente pela reimportação da planilha configurada. O arquivo embutido requer recompilação para refletir mudanças. Não altere o original.
+
+Cada solução deve começar na etapa 1 e seguir em ordem, uma numeração por linha. Falha de leitura rejeita o arquivo inteiro (um arquivo rejeitado). Falha de integridade na gravação reverte o lote e contabiliza suas linhas. Ausências não desativam registros. Mudanças reiniciam todas as revisões daquele problema. A versão também muda nas operações de revisão e ativação. Em caso de conflito, reabra o problema.
 
 ## Próxima fase
 
-Normalizar grupos/categorias, separar e versionar etapas de solução, validar risco e revisão técnica, implementar reimportação idempotente com auditoria. Depois: diagnóstico `POST /v1/systemone`, seleção limitada de candidatos e confirmação do usuário.
+Integração de classificação do Laya com `POST /v1/systemone`, testes de contrato e validação das respostas.
 
 ## Validação realizada durante a criação
 
