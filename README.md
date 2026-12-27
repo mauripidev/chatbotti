@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 4
+# UniqTec Chatbot TI — fase 5
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -53,7 +53,7 @@ O frontend usa o proxy do Vite para a porta 8081. Se modificar a porta da API, a
 
 ## Limites de segurança e escopo
 
-A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vinculados ao loopback por padrão). Não publicar na internet. As credenciais padrão são estritamente locais. Não há geração de procedimentos, diagnóstico automático, abertura de chamados nem execução de comandos nesta versão. O painel de disponibilidade do Laya confirma apenas saúde.
+A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vinculados ao loopback por padrão). Não publicar na internet. As credenciais padrão são estritamente locais. Não há geração de procedimentos, abertura de chamados nem execução de comandos nesta versão. O painel de disponibilidade do Laya confirma apenas saúde.
 
 ## Revisão técnica e importações
 
@@ -108,9 +108,27 @@ if ($resultado.acao -eq 'CONFIRMAR') {
 
 O relato aceita até 500 caracteres. O motor pede detalhes abaixo de 0,55 ou com margem abaixo de 0,15. Entre 0,55 e menos de 0,80 pede confirmação se a margem for suficiente. A partir de 0,80 verifica diretamente a elegibilidade. São valores experimentais. Em truncamento com mais de dois candidatos repete uma única vez com os dois primeiros. Sem decisão válida, orienta atendimento técnico.
 
+## Atendimento por etapas
+
+As decisões IDENTIFICADO e TECNICO, inclusive após confirmação, retornam `atendimentoId`. Use a mesma sessão HTTP do diagnóstico. Não forneça IDs de problemas para iniciar o fluxo. Com a base original pendente, o resultado esperado após confirmar um problema é TECNICO.
+
+- `GET /api/atendimentos/{id}` consulta o estado e a revisão. Apenas ETAPA contém uma instrução. Respostas não devem ser armazenadas em cache.
+- `POST /api/atendimentos/{id}/acoes` recebe JSON como `{"revisao":0,"acao":"INICIAR"}`. Use sempre a revisão mais recente. A ação aceita devolve o novo estado e incrementa a revisão.
+
+| Estado | Ações disponíveis |
+|---|---|
+| INICIAL | INICIAR ou TECNICO |
+| AUTORIZACAO | AUTORIZAR, RECUSAR ou TECNICO |
+| ETAPA | RESOLVIDO, CONTINUAR ou TECNICO |
+| RESOLVIDO ou TECNICO | Apenas consulta |
+
+CONTINUAR indica que a etapa não resolveu. A última tentativa sem sucesso, a recusa de autorização, o bloqueio da base ou a solicitação explícita produzem resumo técnico com motivo, referência do problema quando disponível e números das etapas apresentadas. A autorização é uma declaração do usuário para uma única etapa moderada. Alto risco bloqueia todo o procedimento.
+
+Outra sessão recebe 404. Revisão antiga, ação incompatível ou consulta de etapa invalidada retorna 409. Se uma revisão técnica alterar a base durante o atendimento, a próxima ação válida encaminha ao técnico. O histórico permanece no PostgreSQL após expirar a sessão, sem mecanismo de retomada por outra sessão. Não são persistidos relatos, textos de instrução no histórico ou cookies.
+
 ## Próxima fase
 
-Motor de atendimento com sessão, etapas aprovadas, autorização para risco moderado e resumo para atendimento humano.
+Interface de conversa Vue/PrimeVue integrada às APIs de diagnóstico e atendimento.
 
 ## Validação realizada durante a criação
 

@@ -77,7 +77,23 @@ class BasePostgresTest {
 
     private void testarApi(PostgreSQLContainer pg) throws Exception {
         String chave=java.util.UUID.randomUUID().toString();
+        var laya=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        laya.createContext("/v1/systemone",exchange->{
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                var json="""
+                    {"answers":{"problema":{"type":"choice","choice":"PROB_150","answer_confidence":0.91,
+                    "probabilities":{"OUTRO":0.09,"PROB_150":0.91}}},"usage":{"truncated":false,
+                    "state_tokens_dropped":0,"truncated_questions":[]}}
+                    """.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type","application/json");
+                exchange.sendResponseHeaders(200,json.length);
+                exchange.getResponseBody().write(json);
+            }
+        });
+        laya.start();
         try (var ctx=SpringApplication.run(ChatbotApplication.class,"--server.port=0","--server.address=127.0.0.1",
+                "--laya.base-url=http://127.0.0.1:"+laya.getAddress().getPort(),"--laya.api-key=",
                 "--spring.datasource.url="+pg.getJdbcUrl(),"--spring.datasource.username="+pg.getUsername(),
                 "--spring.datasource.password="+pg.getPassword(),"--chatbotti.admin.token="+chave);
              var http=HttpClient.newHttpClient()) {
@@ -103,6 +119,9 @@ class BasePostgresTest {
             assertEquals(200,http.send(put.build(),resposta).statusCode());
             assertEquals(409,http.send(put.build(),resposta).statusCode());
             assertFalse(ctx.getBean(JdbcTemplate.class).queryForObject("select revisado from problemas where id_origem=300",Boolean.class));
+            new FluxoAtendimento(api,ctx.getBean(JdbcTemplate.class)).verificar();
+        } finally {
+            laya.stop(0);
         }
     }
 }

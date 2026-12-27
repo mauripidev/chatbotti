@@ -39,6 +39,23 @@ public class BuscaProblemas {
 
     public enum Estado { ALTERADO, TECNICO, REVISADO }
 
+    public record Etapa(int ordem,String risco,String instrucao,boolean ultima) {}
+
+    // A administração e a importação também bloqueiam a linha do problema antes de alterar etapas.
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public java.util.Optional<Etapa> etapaSegura(long origem,long versao,int ordem) {
+        var ids=db.queryForList("""
+            select id from problemas where id_origem=? and ativo and versao=? for share
+            """,Long.class,origem,versao);
+        if (ids.isEmpty() || verificar(origem,versao)!=Estado.REVISADO) return java.util.Optional.empty();
+        return db.query("""
+            select ordem,risco,instrucao,not exists(
+                select from etapas_solucao s where s.problema_id=e.problema_id and s.ordem>e.ordem)
+            from etapas_solucao e where problema_id=? and ordem=? and revisado and risco in ('BAIXO','MODERADO')
+            """,(rs,n)->new Etapa(rs.getInt(1),rs.getString(2),rs.getString(3),rs.getBoolean(4)),
+            ids.getFirst(),ordem).stream().findFirst();
+    }
+
     public Estado verificar(long origem,long versao) {
         var resultados=db.queryForList("""
             select revisado and exists(select from etapas_solucao where problema_id=p.id)

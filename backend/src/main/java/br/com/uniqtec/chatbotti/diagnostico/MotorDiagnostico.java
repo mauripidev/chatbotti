@@ -49,7 +49,7 @@ class MotorDiagnostico {
     Decisao concluir(Candidato candidato) {
         return switch (busca.verificar(candidato.idOrigem(),candidato.versao())) {
             case ALTERADO -> new Decisao(Acao.DETALHAR,null);
-            case TECNICO -> new Decisao(Acao.TECNICO,null);
+            case TECNICO -> new Decisao(Acao.TECNICO,candidato);
             case REVISADO -> new Decisao(Acao.IDENTIFICADO,candidato);
         };
     }

@@ -37,7 +37,7 @@ class MotorDiagnosticoTest {
     @Test void confirmarNaMesmaSessaoUmaVez() {
         when(laya.classificar(anyString(),anyMap())).thenReturn(new Resultado(Situacao.CANDIDATO,150L,0.64,0.42));
         when(busca.verificar(150,1)).thenReturn(BuscaProblemas.Estado.TECNICO);
-        var api=new DiagnosticoController(motor);
+        var api=new DiagnosticoController(motor,mock(br.com.uniqtec.chatbotti.atendimento.Atendimentos.class));
         var sessao=new MockHttpSession();
         var entrada=new DiagnosticoController.Relato("offline");
         var proposta=api.analisar(entrada,sessao);
