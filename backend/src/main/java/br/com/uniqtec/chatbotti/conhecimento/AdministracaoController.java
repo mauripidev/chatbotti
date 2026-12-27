@@ -1,6 +1,7 @@
 package br.com.uniqtec.chatbotti.conhecimento;
 
 import java.util.*;
+import java.security.Principal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +27,7 @@ class AdministracaoController {
     }
 
     @PostMapping("/importacoes")
-    Importador.Relatorio importar() { return importador.executar(arquivo,false); }
+    Importador.Relatorio importar(Principal autor) { return importador.executar(arquivo,false,autor.getName()); }
 
     @GetMapping("/importacoes")
     List<Map<String,Object>> historico(@RequestParam(defaultValue="0") int pagina) {
@@ -57,7 +58,7 @@ class AdministracaoController {
 
     @PutMapping("/categorias/{id}/grupo")
     @Transactional
-    void agrupar(@PathVariable long id,@Valid @RequestBody Agrupamento entrada) {
+    void agrupar(@PathVariable long id,@Valid @RequestBody Agrupamento entrada,Principal autor) {
         var anterior=db.queryForList("select grupo_id from categorias where id=? and versao=? for update",
             Long.class,id,entrada.versao());
         if (anterior.isEmpty()) throw new ResponseStatusException(CONFLICT);
@@ -67,9 +68,9 @@ class AdministracaoController {
             where id=? and exists(select from grupos_categoria where id=?)
             """,entrada.grupo(),id,entrada.grupo())!=1) throw new ResponseStatusException(BAD_REQUEST);
         db.update("""
-            insert into historico_grupos(categoria_id,versao,grupo_anterior,grupo_novo)
-            values(?,?,?,?)
-            """,id,entrada.versao()+1,anterior.getFirst(),entrada.grupo());
+            insert into historico_grupos(categoria_id,versao,grupo_anterior,grupo_novo,responsavel)
+            values(?,?,?,?,?)
+            """,id,entrada.versao()+1,anterior.getFirst(),entrada.grupo(),autor.getName());
     }
 
     @GetMapping("/problemas")
@@ -89,7 +90,7 @@ class AdministracaoController {
         if (registros.isEmpty()) throw new ResponseStatusException(NOT_FOUND);
         var p=registros.getFirst();
         p.put("historico",db.queryForList("""
-            select instante,versao,acao,ordem,risco,aprovado,importacao_id
+            select instante,versao,acao,ordem,risco,aprovado,importacao_id,responsavel
             from registros_auditoria where id_origem=? order by id desc limit 50
             """,origem));
         p.put("etapas",db.queryForList("""
@@ -111,7 +112,7 @@ class AdministracaoController {
 
     @PutMapping("/problemas/{origem}/etapas/{ordem}")
     @Transactional
-    void revisar(@PathVariable long origem,@PathVariable int ordem,@RequestBody @Valid Revisao r) {
+    void revisar(@PathVariable long origem,@PathVariable int ordem,@RequestBody @Valid Revisao r,Principal autor) {
         long id=bloquear(origem,r.versao());
         if (db.update("update etapas_solucao set risco=?,revisado=? where problema_id=? and ordem=?",
                 r.risco().name(),r.aprovado(),id,ordem)!=1) throw new ResponseStatusException(NOT_FOUND);
@@ -121,17 +122,17 @@ class AdministracaoController {
             where id=?
             """,id,id);
         db.update("""
-            insert into registros_auditoria(id_origem,versao,acao,ordem,risco,aprovado)
-            values(?,?,'REVISAR',?,?,?)
-            """,origem,r.versao()+1,ordem,r.risco().name(),r.aprovado());
+            insert into registros_auditoria(id_origem,versao,acao,ordem,risco,aprovado,responsavel)
+            values(?,?,'REVISAR',?,?,?,?)
+            """,origem,r.versao()+1,ordem,r.risco().name(),r.aprovado(),autor.getName());
     }
 
     @PutMapping("/problemas/{origem}/estado")
     @Transactional
-    void alterar(@PathVariable long origem,@RequestBody @Valid Estado estado) {
+    void alterar(@PathVariable long origem,@RequestBody @Valid Estado estado,Principal autor) {
         long id=bloquear(origem,estado.versao());
         db.update("update problemas set ativo=?,versao=versao+1 where id=?",estado.ativo(),id);
-        db.update("insert into registros_auditoria(id_origem,versao,acao) values(?,?,?)",
-            origem,estado.versao()+1,estado.ativo()?"ATIVAR":"DESATIVAR");
+        db.update("insert into registros_auditoria(id_origem,versao,acao,responsavel) values(?,?,?,?)",
+            origem,estado.versao()+1,estado.ativo()?"ATIVAR":"DESATIVAR",autor.getName());
     }
 }

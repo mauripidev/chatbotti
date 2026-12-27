@@ -21,32 +21,36 @@ class Importador {
     record Relatorio(long id,int inseridos,int atualizados,int inalterados,int rejeitados,String resultado) {}
 
     Relatorio executar(Resource arquivo, boolean inicial) {
+        return executar(arquivo,inicial,null);
+    }
+
+    Relatorio executar(Resource arquivo, boolean inicial,String autor) {
         List<Problema> linhas;
         try (var entrada=arquivo.getInputStream()) {
             linhas=LeitorPlanilha.ler(entrada);
         } catch (IOException | RuntimeException ex) {
-            return registrar(0,0,0,1,"Arquivo rejeitado. Verifique XLSX, aba, colunas, IDs e duplicações.");
+            return registrar(0,0,0,1,"Arquivo rejeitado. Verifique XLSX, aba, colunas, IDs e duplicações.",autor);
         }
         try {
-            return tx.execute(status -> importar(linhas,inicial));
+            return tx.execute(status -> importar(linhas,inicial,autor));
         } catch (DataIntegrityViolationException ex) {
-            return registrar(0,0,0,linhas.size(),"Lote rejeitado. Verifique a numeração e os campos.");
+            return registrar(0,0,0,linhas.size(),"Lote rejeitado. Verifique a numeração e os campos.",autor);
         }
     }
 
-    private Relatorio registrar(int novos,int alterados,int iguais,int rejeitados,String resultado) {
+    private Relatorio registrar(int novos,int alterados,int iguais,int rejeitados,String resultado,String autor) {
         long id=db.queryForObject("""
-            insert into importacoes_planilha(inseridos,atualizados,inalterados,rejeitados,resultado)
-            values(?,?,?,?,?) returning id
-            """,Long.class,novos,alterados,iguais,rejeitados,resultado);
+            insert into importacoes_planilha(inseridos,atualizados,inalterados,rejeitados,resultado,responsavel)
+            values(?,?,?,?,?,?) returning id
+            """,Long.class,novos,alterados,iguais,rejeitados,resultado,autor);
         return new Relatorio(id,novos,alterados,iguais,rejeitados,resultado);
     }
 
-    private Relatorio importar(List<Problema> linhas,boolean inicial) {
+    private Relatorio importar(List<Problema> linhas,boolean inicial,String autor) {
         db.execute("lock table problemas in share row exclusive mode");
         if (inicial && db.queryForObject("select exists(select from problemas)",Boolean.class))
             return new Relatorio(0,0,0,0,0,"Base já preenchida");
-        var lote=registrar(0,0,0,0,"Importado");
+        var lote=registrar(0,0,0,0,"Importado",autor);
         int novos=0, alterados=0, iguais=0;
         for (var p:linhas) {
             var origem=p.getIdOrigem();
@@ -80,9 +84,9 @@ class Importador {
             }
             db.update("insert into etapas_solucao(problema_id,ordem,instrucao) select ?,e.* from separar_etapas(?) e",id,original);
             db.update("""
-                insert into registros_auditoria(id_origem,versao,acao,importacao_id)
-                select id_origem,versao,?,? from problemas where id=?
-                """,atual.isEmpty()?"INSERIR":"ATUALIZAR",lote.id(),id);
+                insert into registros_auditoria(id_origem,versao,acao,importacao_id,responsavel)
+                select id_origem,versao,?,?,? from problemas where id=?
+                """,atual.isEmpty()?"INSERIR":"ATUALIZAR",lote.id(),autor,id);
         }
         db.update("update importacoes_planilha set inseridos=?,atualizados=?,inalterados=? where id=?",
             novos,alterados,iguais,lote.id());

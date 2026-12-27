@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 7
+# UniqTec Chatbot TI — fase 8
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -68,7 +68,23 @@ A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vincul
 
 ## Administração técnica
 
-Por padrão a administração fica desativada. Para habilitar, forneça ao processo Spring a variável de ambiente `CHATBOTTI_ADMIN_TOKEN` com um segredo aleatório exclusivo de pelo menos 32 caracteres, gerado em um gerenciador de senhas. Não o grave em arquivos, histórico de comandos ou variáveis VITE. Reinicie o backend. Abra [Administração](http://127.0.0.1:5173/#administracao) e autentique-se com essa credencial. Use “Sair” ao terminar. O cliente mantém a chave em memória e limpa o painel ao sair ou trocar de tela. A API exige Bearer em /api/admin. A credencial única representa o papel técnico local e não identifica pessoas.
+A partir da V6, a chave compartilhada `CHATBOTTI_ADMIN_TOKEN` deixa de ser aceita pelo painel. O chat e o catálogo local continuam independentes do login. Sem contas, o painel permanece fechado.
+
+### Primeira conta
+
+Em uma inicialização do backend com a tabela de usuários vazia, forneça ao processo Spring as variáveis de ambiente `CHATBOTTI_ADMIN_LOGIN` e `CHATBOTTI_ADMIN_SENHA` por um gerenciador de segredos ou pela configuração protegida do ambiente local. O login começa por letra minúscula e aceita de 3 a 60 caracteres entre letras minúsculas sem acento, números, ponto, hífen e sublinhado. A senha deve ter de 15 a 128 caracteres. Não use arquivos do projeto, argumentos de linha de comando, variáveis VITE ou mensagens de chat para transmitir segredos.
+
+Após criar a primeira conta ADMIN, remova as duas variáveis e reinicie o backend. Elas não redefinem usuários existentes. Abra [Administração](http://127.0.0.1:5173/#administracao). Recomenda-se uma segunda conta administrativa individual para recuperação. A gestão de contas impede alterar a própria conta. Use “Sair” para encerrar a sessão administrativa. Trocar de tela limpa o componente, mas não encerra o login no servidor.
+
+| Perfil | Permissões |
+|---|---|
+| AUDITOR | Consultar importações e histórico de atendimentos sem instruções |
+| TECNICO | Permissões de auditor e revisão de etapas dos problemas |
+| ADMIN | Permissões de técnico, gestão de usuários, ativação de problemas, agrupamento e reimportação |
+
+O Spring Security usa sessão HTTP com proteção CSRF nas rotas administrativas e PBKDF2 para as senhas. O login usa POST /api/admin/entrar e o logout usa POST /api/admin/sair. O cliente obtém o token de GET /api/admin/sessao e o renova após autenticação. Alterar a conta invalida as sessões anteriores na próxima chamada protegida. O cookie usa HttpOnly e SameSite Strict. `SESSAO_TIMEOUT` configura a inatividade da sessão HTTP (20m por padrão). `COOKIE_SEGURO` é false para HTTP local e deve ser true sob HTTPS. Não publicar este ambiente.
+
+Em Usuários, o administrador pode consultar os últimos 50 eventos de acesso e gestão. As revisões, trocas de grupo e importações manuais registram o responsável. Registros anteriores à V6 mantêm autoria desconhecida. `RETENCAO_DIAS` define o prazo de revisão dos atendimentos encerrados (180 dias por padrão, ajustável). O painel conta os registros que ultrapassaram o prazo. Não há exclusão automática.
 
 - **Revisão** permite filtrar problemas por categoria, pendências, risco alto, liberação ou inatividade. Selecione o problema para consultar as últimas 50 mudanças, ativar ou desativar o registro e revisar uma etapa por vez. Risco alto bloqueia o autoatendimento. Risco moderado exige autorização por etapa.
 - **Categorias** permite reorganizar as categorias nos grupos existentes. A V5 registra cada troca sem modificar os nomes da planilha ou aprovar procedimentos.
@@ -142,7 +158,7 @@ Outra sessão recebe 404. Revisão antiga, ação incompatível ou consulta de e
 
 ## Próxima fase
 
-Fase 8, autenticação individual, autorização por perfil e demais proteções antes de qualquer implantação.
+Fase 9, relatórios de resolução, recorrência e encaminhamentos e coleta de avaliação.
 
 ## Validação realizada durante a criação
 
