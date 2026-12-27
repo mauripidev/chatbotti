@@ -1,0 +1,19 @@
+name: chatbotti
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: chatbotti
+      POSTGRES_USER: chatbotti
+      POSTGRES_PASSWORD: ${DATABASE_PASS:-chatbotti_dev}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - chatbotti_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatbotti -d chatbotti"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  chatbotti_pg:
