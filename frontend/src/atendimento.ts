@@ -10,6 +10,7 @@ type Diagnostico = {
 type Atendimento = {
   id: string
   revisao: number
+  nota: number | null
   estado: 'INICIAL' | 'AUTORIZACAO' | 'ETAPA' | 'TECNICO' | 'RESOLVIDO'
   ordem: number
   instrucao: string | null
@@ -137,6 +138,19 @@ export function usarAtendimento() {
     })
   }
 
-  return { mensagens,proposta,atual,ocupado,erro,recuperar,apenasTecnico,relato,
+  function avaliar(nota:number) {
+    if (!atual.value || atual.value.nota || !['TECNICO','RESOLVIDO'].includes(atual.value.estado)
+        || ocupado.value || recuperar.value || !Number.isInteger(nota) || nota<1 || nota>5) return
+    return executar(async()=>{
+      try {
+        exibir(await api<Atendimento>('atendimentos/'+id+'/avaliacao',{nota}))
+      } catch (e) {
+        if (e instanceof Falha && e.status===409) await consultar()
+        else throw e
+      }
+    })
+  }
+
+  return { mensagens,proposta,atual,ocupado,erro,recuperar,apenasTecnico,relato,avaliar,
     limpar,enviar,confirmar,agir,recarregar:()=>executar(consultar) }
 }

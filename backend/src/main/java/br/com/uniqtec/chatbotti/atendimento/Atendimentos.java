@@ -24,7 +24,7 @@ public class Atendimentos {
     enum EstadoFluxo { INICIAL, AUTORIZACAO, ETAPA, RESOLVIDO, TECNICO }
     enum Acao { INICIAR, AUTORIZAR, RECUSAR, CONTINUAR, RESOLVIDO, TECNICO }
     record Resumo(Long idOrigem,Long versaoProblema,List<Integer> apresentadas,String motivo) {}
-    record Retorno(UUID id,long revisao,EstadoFluxo estado,int ordem,String mensagem,String instrucao,Resumo resumo) {}
+    record Retorno(UUID id,long revisao,EstadoFluxo estado,int ordem,String mensagem,String instrucao,Resumo resumo,Integer nota) {}
     private record Registro(UUID id,Long origem,Long versao,EstadoFluxo estado,int ordem,long revisao,String motivo) {
         boolean encerrado() { return estado==EstadoFluxo.RESOLVIDO || estado==EstadoFluxo.TECNICO; }
     }
@@ -63,6 +63,14 @@ public class Atendimentos {
             """,(rs,n)->new Registro(id,rs.getObject(1,Long.class),rs.getObject(2,Long.class),
                 EstadoFluxo.valueOf(rs.getString(3)),rs.getInt(4),rs.getLong(5),rs.getString(6)),
             id,titular(sessao)).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    Retorno avaliar(HttpSession sessao,UUID id,int nota) {
+        var r=obter(sessao,id);
+        if (!r.encerrado()) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        if (db.update("insert into avaliacoes(atendimento_id,nota) values(?,?) on conflict do nothing",id,nota)!=1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return resposta(r,null);
     }
 
     Retorno consultar(HttpSession sessao,UUID id) {
@@ -128,7 +136,9 @@ public class Atendimentos {
                 """,Integer.class,r.id());
             resumo=new Resumo(r.origem(),r.versao(),exibidas,r.motivo());
         }
+        Integer nota=r.encerrado()?db.queryForObject(
+            "select (select nota from avaliacoes where atendimento_id=?)",Integer.class,r.id()):null;
         return new Retorno(r.id(),r.revisao(),r.estado(),r.ordem(),mensagem,
-            r.estado()==EstadoFluxo.ETAPA?etapa.instrucao():null,resumo);
+            r.estado()==EstadoFluxo.ETAPA?etapa.instrucao():null,resumo,nota);
     }
 }

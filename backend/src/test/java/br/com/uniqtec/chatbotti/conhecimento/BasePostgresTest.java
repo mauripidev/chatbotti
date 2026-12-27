@@ -131,7 +131,7 @@ class BasePostgresTest {
     private void verificarPainel(HttpClient http,String api,String csrf,JdbcTemplate db) throws Exception {
         var json=new tools.jackson.databind.ObjectMapper();
         var texto=HttpResponse.BodyHandlers.ofString();
-        for (var rota:java.util.List.of("atendimentos","categorias","importacoes/1","problemas")) {
+        for (var rota:java.util.List.of("atendimentos","categorias","importacoes/1","problemas","relatorios")) {
             var req=HttpRequest.newBuilder(URI.create(api+rota));
             try (var anonimo=cliente()) { assertEquals(401,anonimo.send(req.build(),texto).statusCode()); }
             var res=http.send(req.build(),texto);
@@ -139,6 +139,29 @@ class BasePostgresTest {
             assertTrue(res.headers().firstValue("Cache-Control").orElseThrow().contains("no-store"));
         }
         var lista=HttpRequest.newBuilder(URI.create(api+"atendimentos?estado=TECNICO&origem=150"));
+        var relatorio=HttpRequest.newBuilder(URI.create(api+"relatorios"));
+        var dados=json.readTree(http.send(relatorio.build(),texto).body());
+        assertEquals(6,dados.at("/indicadores/total").asInt());
+        assertEquals(1,dados.at("/indicadores/resolvidos").asInt());
+        assertEquals(5,dados.at("/indicadores/encaminhados").asInt());
+        assertEquals(2,dados.at("/indicadores/avaliacoes").asInt());
+        assertEquals(4.0,dados.at("/indicadores/notaMedia").asDouble());
+        assertEquals(150,dados.at("/problemas/0/idOrigem").asInt());
+        assertEquals(6,dados.at("/problemas/0/total").asInt());
+        assertEquals(2,dados.get("notas").size());
+        assertFalse(dados.toString().contains("titular"));
+        db.update("""
+            insert into atendimentos(id,titular,id_origem,versao_problema,estado,criado_em)
+            values(gen_random_uuid(),gen_random_uuid(),150,1,'INICIAL','2025-06-02T02:59:59Z')
+            """);
+        String filtro=api+"relatorios?inicio=2025-06-01&fim=2025-06-01";
+        var aberto=json.readTree(http.send(relatorio.uri(URI.create(filtro)).build(),texto).body());
+        assertEquals(1,aberto.at("/indicadores/total").asInt());
+        assertTrue(aberto.at("/indicadores/segundosMedios").isNull());
+        assertTrue(aberto.at("/indicadores/notaMedia").isNull());
+        var vazio=json.readTree(http.send(relatorio.uri(URI.create(filtro.replace("06-01","06-02"))).build(),texto).body());
+        assertEquals(0,vazio.at("/indicadores/total").asInt());
+        assertEquals(400,http.send(relatorio.uri(URI.create(api+"relatorios?inicio=2025-06-02&fim=2025-06-01")).build(),texto).statusCode());
         var res=http.send(lista.build(),texto);
         assertFalse(res.body().contains("titular"));
         assertFalse(res.body().contains("instrucao"));
@@ -203,6 +226,7 @@ class BasePostgresTest {
                 assertEquals(perfil.equals("TECNICO")?200:403,outro.send(detalhes,texto).statusCode());
                 var historico=HttpRequest.newBuilder(URI.create(api+"atendimentos")).build();
                 assertEquals(200,outro.send(historico,texto).statusCode());
+                assertEquals(200,outro.send(HttpRequest.newBuilder(URI.create(api+"relatorios")).build(),texto).statusCode());
                 var importar=HttpRequest.newBuilder(URI.create(api+"importacoes")).header("X-CSRF-TOKEN",token)
                     .POST(HttpRequest.BodyPublishers.noBody()).build();
                 assertEquals(403,outro.send(importar,texto).statusCode());

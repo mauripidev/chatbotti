@@ -5,7 +5,8 @@ import { usarAtendimento, type Acao } from './atendimento'
 import './conversa.css'
 
 const { mensagens, proposta, atual, ocupado, erro, recuperar, apenasTecnico, relato,
-  limpar, enviar, confirmar, agir, recarregar } = usarAtendimento()
+  limpar, enviar, confirmar, agir, recarregar, avaliar } = usarAtendimento()
+const nota=ref(0)
 const historico = ref<HTMLElement>()
 const campo = ref<HTMLTextAreaElement>()
 const fim = computed(()=>atual.value && ['RESOLVIDO','TECNICO'].includes(atual.value.estado))
@@ -45,6 +46,7 @@ async function reiniciar() {
   if (!fim.value && (mensagens.value.length || relato.value) &&
     !window.confirm('Limpar esta conversa? Você não poderá retomá-la nesta tela.')) return
   limpar()
+  nota.value=0
   await nextTick()
   campo.value?.focus()
 }
@@ -119,6 +121,22 @@ watch(ocupado,async enviando=>{
                 <dt>Etapas apresentadas</dt><dd>{{atual.resumo.apresentadas.join(', ') || 'Nenhuma'}}</dd>
               </dl>
               <small>Nenhum chamado foi aberto automaticamente.</small>
+            </section>
+            <section v-if="fim" class="avaliacao">
+              <p v-if="atual.nota" role="status">Obrigado pela avaliação! Nota registrada: {{atual.nota}} de 5.</p>
+              <form v-else @submit.prevent="avaliar(nota)">
+                <fieldset>
+                  <legend>Como foi o atendimento do chatbot?</legend>
+                  <small>Opcional · 1 significa muito ruim e 5, excelente.</small>
+                  <div class="notas">
+                    <label v-for="n in 5" :key="n">
+                      <input type="radio" name="nota" :value="n" v-model="nota" :aria-label="n+' de 5'">
+                      <span>{{n}} <i class="pi pi-star-fill" aria-hidden="true"/></span>
+                    </label>
+                  </div>
+                </fieldset>
+                <Button type="submit" label="Enviar avaliação" :disabled="!nota||ocupado"/>
+              </form>
             </section>
           </div>
         </div>

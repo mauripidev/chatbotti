@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 8
+# UniqTec Chatbot TI — fase 9
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -78,7 +78,7 @@ Após criar a primeira conta ADMIN, remova as duas variáveis e reinicie o backe
 
 | Perfil | Permissões |
 |---|---|
-| AUDITOR | Consultar importações e histórico de atendimentos sem instruções |
+| AUDITOR | Consultar relatórios, importações e histórico de atendimentos sem instruções |
 | TECNICO | Permissões de auditor e revisão de etapas dos problemas |
 | ADMIN | Permissões de técnico, gestão de usuários, ativação de problemas, agrupamento e reimportação |
 
@@ -156,9 +156,26 @@ CONTINUAR indica que a etapa não resolveu. A última tentativa sem sucesso, a r
 
 Outra sessão recebe 404. Revisão antiga, ação incompatível ou consulta de etapa invalidada retorna 409. Se uma revisão técnica alterar a base durante o atendimento, a próxima ação válida encaminha ao técnico. O histórico permanece no PostgreSQL após expirar a sessão, sem mecanismo de retomada por outra sessão. Não são persistidos relatos, textos de instrução no histórico ou cookies.
 
+## Avaliações e relatórios
+
+Ao concluir o autoatendimento ou receber um encaminhamento, a pessoa pode avaliar o chatbot de 1 (muito ruim) a 5 (excelente). A nota é opcional e só é gravada ao clicar em **Enviar avaliação**. O envio usa `POST /api/atendimentos/{id}/avaliacao` com um corpo como `{"nota":4}`. Cada atendimento encerrado aceita uma nota inteira na mesma sessão. Notas inválidas retornam 400, outra sessão recebe 404 e atendimentos abertos ou já avaliados retornam 409.
+
+Em **Administração → Relatórios**, os três perfis autenticados podem consultar `GET /api/admin/relatorios?inicio=2026-12-01&fim=2026-12-31`. O filtro usa a data de abertura, incluindo ambos os dias no horário de Brasília. Por padrão, são os últimos 30 dias incluindo hoje. Os resultados consideram o estado e as notas disponíveis na consulta, mesmo quando o encerramento ou a avaliação ocorreu depois do intervalo.
+
+| Indicador | Cálculo |
+|---|---|
+| Resolução e encaminhamento | Respectivos totais divididos pelo número de encerrados |
+| Duração média | Média entre abertura e encerramento, incluindo encaminhamentos imediatos. Exclui diagnóstico inicial e trabalho humano posterior |
+| Satisfação | Média das notas recebidas e distribuição de 1 a 5 |
+| Participação | Atendimentos avaliados divididos pelo total encerrado |
+| Recorrência | Dez IDs mais frequentes entre os atendimentos iniciados, com descrição atual. Casos sem ID são contados separadamente |
+| Motivos | Quantidade e percentual sobre os encaminhamentos |
+
+Sem denominador, o painel mostra um traço. Atendimentos locais de teste também entram nos totais. Não use esses valores como métricas de produção.
+
 ## Próxima fase
 
-Fase 9, relatórios de resolução, recorrência e encaminhamentos e coleta de avaliação.
+Fase 10, calibração e testes em português com relatos autorizados, medição de precisão, cobertura, rejeição, latência e erros.
 
 ## Validação realizada durante a criação
 

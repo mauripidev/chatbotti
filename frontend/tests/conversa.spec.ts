@@ -54,6 +54,38 @@ test('exemplo editável e confirmação na mesma sessão com resumo',async()=>{
   expect(tela.find('.resumo').exists()).toBe(false)
 })
 
+test('a avaliação é opcional, restrita ao encerramento e enviada uma vez',async()=>{
+  const {tela,fetch,enviar,clicar}=conversa(identificado,inicial,
+    {id:'a',estado:'ETAPA',revisao:1,ordem:1,instrucao:'[A]'},
+    {id:'a',estado:'RESOLVIDO',revisao:2},
+    {id:'a',estado:'RESOLVIDO',revisao:2,nota:4})
+  await enviar()
+  await clicar('Iniciar atendimento')
+  expect(tela.find('.avaliacao').exists()).toBe(false)
+  await clicar('Resolvido')
+  expect(tela.get('.avaliacao button').attributes('disabled')).toBeDefined()
+  await tela.get('input[aria-label="4 de 5"]').setValue()
+  const form=tela.get('.avaliacao form')
+  await Promise.all([form.trigger('submit'),form.trigger('submit')])
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(5)
+  expect(fetch).toHaveBeenLastCalledWith('/api/atendimentos/a/avaliacao',expect.objectContaining({
+    method:'POST',body:JSON.stringify({nota:4})
+  }))
+  expect(tela.text()).toContain('Nota registrada: 4 de 5')
+  expect(tela.find('.avaliacao form').exists()).toBe(false)
+})
+
+test('avaliação já recebida recupera a nota sem substituir o resumo',async()=>{
+  const {tela,enviar}=conversa({acao:'TECNICO',atendimentoId:'a'},tecnico,409,{...tecnico,nota:3})
+  await enviar()
+  await tela.get('input[aria-label="5 de 5"]').setValue()
+  await tela.get('.avaliacao form').trigger('submit')
+  await flushPromises()
+  expect(tela.text()).toContain('Nota registrada: 3 de 5')
+  expect(tela.text()).toContain('Resumo para o técnico')
+})
+
 test('rejeição pede novo relato sem duplicar o envio',async()=>{
   const {tela,fetch,clicar}=conversa(proposta,{acao:'DETALHAR',mensagem:'Mais detalhes?'})
   await tela.get('textarea').setValue('offline')

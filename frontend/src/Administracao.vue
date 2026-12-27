@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import Usuarios from './Usuarios.vue'
 import Historico from './Historico.vue'
+import Relatorios from './Relatorios.vue'
 import { dataHora, nomes } from './painel'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
@@ -21,8 +22,8 @@ const sessao=ref<Sessao>()
 const usuario=ref('')
 const admin=computed(()=>sessao.value?.perfil==='ADMIN')
 const auditor=computed(()=>sessao.value?.perfil==='AUDITOR')
-const opcoes=computed(()=>admin.value?['Revisão','Categorias','Importações','Atendimentos','Usuários']:
-  auditor.value?['Importações','Atendimentos']:['Revisão','Importações','Atendimentos'])
+const opcoes=computed(()=>admin.value?['Revisão','Categorias','Importações','Atendimentos','Relatórios','Usuários']:
+  auditor.value?['Importações','Atendimentos','Relatórios']:['Revisão','Importações','Atendimentos','Relatórios'])
 const grupos=ref<Grupos>({categorias:[],grupos:[]})
 const auditoria=ref<Evento[]>([])
 const alteracoes=ref<Alteracao[]>([])
@@ -194,7 +195,7 @@ function importar(){
 <main class="tecnico" :aria-busy="ocupado">
   <header><div><div class="breadcrumb">UniqTec / Acesso restrito</div><h1>Administração</h1></div>
     <div v-if="conectado" class="linha">
-      <Button v-if="aba!=='Atendimentos'" outlined icon="pi pi-refresh" label="Atualizar" :disabled="ocupado" @click="executar(async()=>{fechar();await carregar()})"/>
+      <Button v-if="!['Atendimentos','Relatórios'].includes(aba)" outlined icon="pi pi-refresh" label="Atualizar" :disabled="ocupado" @click="executar(async()=>{fechar();await carregar()})"/>
       <span>{{sessao?.login}} · {{sessao?.perfil}}</span>
       <Button label="Sair" outlined icon="pi pi-sign-out" :disabled="ocupado" @click="encerrar"/>
     </div>
@@ -213,7 +214,7 @@ function importar(){
     </template>
   </form>
   <template v-else>
-    <div v-if="!auditor" class="metrics">
+    <div v-if="!auditor && aba!=='Relatórios'" class="metrics">
       <div class="metric"><i class="pi pi-book"/><span>Problemas</span><strong>{{problemas.length}}</strong></div>
       <div class="metric"><i class="pi pi-clock"/><span>Etapas pendentes</span><strong>{{pendentes}}</strong></div>
       <div class="metric"><i class="pi pi-check-circle"/><span>Problemas liberados</span><strong>{{problemas.filter(p=>p.ativo&&p.revisado).length}}</strong></div>
@@ -224,6 +225,7 @@ function importar(){
     <section class="panel">
     <Usuarios v-if="admin && aba==='Usuários'" :api="api" :executar="executar" :ocupado="ocupado" :login="sessao?.login"/>
     <Historico v-else-if="aba==='Atendimentos'" :api="api" :executar="executar" :ocupado="ocupado"/>
+    <Relatorios v-else-if="aba==='Relatórios'" :api="api" :executar="executar" :ocupado="ocupado"/>
     <template v-else-if="aba==='Categorias'">
       <h2>Grupos de categorias</h2>
       <p>Os nomes originais vêm da planilha. Selecione um grupo para reorganizar o catálogo.</p>

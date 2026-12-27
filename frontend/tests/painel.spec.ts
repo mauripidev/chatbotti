@@ -18,6 +18,12 @@ async function painel(status=200,perfil='ADMIN'){
     if(url.endsWith('/sessao')) dados={csrf:'teste',login:login?'gestor':null,perfil:login?perfil:null,configurado:status===200}
     if(url.endsWith('/entrar')) login=true
     if(url.endsWith('/sair')) login=false
+    if(url.includes('/relatorios')) dados={
+      inicio:'2026-12-01',fim:'2026-12-30',
+      indicadores:{total:url.includes('?')?0:5,resolvidos:3,encaminhados:1,semProblema:0,segundosMedios:125,avaliacoes:2,notaMedia:4.5},
+      notas:[{nota:4,total:1},{nota:5,total:1}],motivos:[{motivo:'SOLICITADO',total:1}],
+      problemas:[{idOrigem:150,descricao:'Impressora offline',total:5,encaminhados:1}]
+    }
     if(url.endsWith('/usuarios')) dados={contas:[{login:'gestor',perfil:'ADMIN',ativo:true,versao:1}],eventos:[],dias:180,paraRevisar:0}
     if(url.endsWith('/categorias')) dados={categorias:[{id:1,nome:'Notebook',grupo_id:1,total:33,liberados:0}],grupos:[{id:1,nome:'Notebook'}]}
     if(url.endsWith('/problemas')) dados=[{id_origem:150,descricao:'Impressora offline',ativo:true,pendentes:3}]
@@ -44,6 +50,25 @@ async function painel(status=200,perfil='ADMIN'){
   }
   return {tela,fetch,clicar}
 }
+
+test('relatório separa abertos e encerrados, aplica intervalo e limpa resultados vazios',async()=>{
+  const {tela,fetch,clicar}=await painel(200,'AUDITOR')
+  await clicar('Relatórios')
+  expect(tela.text()).toContain('4 encerrados · 1 abertos')
+  expect(tela.text()).toContain('75%')
+  expect(tela.text()).toContain('25%')
+  expect(tela.text()).toContain('50%')
+  expect(tela.text()).toContain('4,5 / 5')
+  expect(tela.text()).toContain('2 min 5 s')
+  expect(tela.text()).toContain('Impressora offline')
+  expect(tela.findAll('progress')).toHaveLength(6)
+  await tela.get('input[type=date]').setValue('2026-12-02')
+  await tela.get('.relatorios form').trigger('submit')
+  await flushPromises()
+  expect(fetch).toHaveBeenLastCalledWith('/api/admin/relatorios?inicio=2026-12-02&fim=2026-12-30',expect.anything())
+  expect(tela.text()).toContain('Nenhum atendimento')
+  expect(tela.text()).not.toContain('Impressora offline')
+})
 
 test('administração desativada não apresenta dados',async()=>{
   const {tela,fetch}=await painel(403)

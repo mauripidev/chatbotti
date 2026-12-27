@@ -70,6 +70,18 @@
 .resumo dl { display:grid; grid-template-columns:auto 1fr; gap: 6px 14px }
 .resumo dt { font-weight: 600 }
 .resumo dd { margin: 0 }
+.avaliacao { margin-top: 16px; padding-top: 15px; border-top: 1px solid #dce5f4 }
+.avaliacao fieldset { border: 0; padding: 0; min-width: 0; margin: 0 }
+.avaliacao legend { padding: 0; font-weight: 650 }
+.avaliacao small,.avaliacao p { color: #405574 }
+.notas { display: flex; gap: 5px; margin: 12px 0; flex-wrap: wrap }
+.notas label { position: relative; cursor: pointer }
+.notas input { position: absolute; opacity: 0; inset: 0; cursor: pointer; margin: 0; width: 100% }
+.notas span { display: flex; align-items: center; justify-content: center; gap: 4px; width: 46px; height: 44px; border: 1px solid #acc1de; border-radius: 9px; font-weight: 650 }
+.notas i { font-size: 11px; color: #946012 }
+.notas input:checked+span { color: white; background: var(--azul); border-color: var(--azul) }
+.notas input:checked+span i { color: #ffda6c }
+.notas input:focus-visible+span { outline: 3px solid #5283e4; outline-offset: 2px }
 .rodape-chat { padding: 12px 0 26px; width: min(calc(100% - 48px),780px) }
 .compositor { display: flex; align-items: flex-end; gap: 8px; border: 1px solid #bdcee9; border-radius: 18px; background: white; padding: 14px; box-shadow: 0 8px 28px #214e9510 }
 .compositor:focus-within { border-color: var(--azul); box-shadow: 0 0 0 3px #dce9ff }

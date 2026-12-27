@@ -36,7 +36,7 @@ class Seguranca {
             .requestCache(c->c.disable())
             .authorizeHttpRequests(r->r
                 .requestMatchers(HttpMethod.GET,"/api/admin/sessao").permitAll()
-                .requestMatchers(HttpMethod.GET,"/api/admin/atendimentos/**","/api/admin/importacoes/**")
+                .requestMatchers(HttpMethod.GET,"/api/admin/atendimentos/**","/api/admin/importacoes/**","/api/admin/relatorios")
                     .hasAnyRole("ADMIN","TECNICO","AUDITOR")
                 .requestMatchers(HttpMethod.GET,"/api/admin/problemas/**","/api/admin/categorias")
                     .hasAnyRole("ADMIN","TECNICO")

@@ -43,6 +43,14 @@ record FluxoAtendimento(String api,JdbcTemplate db) {
             var bloqueado=abrir(http,"TECNICO");
             assertEquals("PROCEDIMENTO_BLOQUEADO",ler(http,bloqueado,200).at("/resumo/motivo").asString());
             agir(http,bloqueado,0,"INICIAR",409);
+            String avaliacao=bloqueado+"/avaliacao";
+            post(outro,avaliacao,"{\"nota\":3}",404);
+            for (String valor:java.util.List.of("0","6","2.5","null")) {
+                post(http,avaliacao,"{\"nota\":"+valor+"}",400);
+            }
+            assertEquals(3,post(http,avaliacao,"{\"nota\":3}",200).get("nota").asInt());
+            post(http,avaliacao,"{\"nota\":4}",409);
+            assertEquals(3,ler(http,bloqueado,200).get("nota").asInt());
             // Apenas neste contêiner, usar as etapas reais para simular aprovação técnica.
             var id=db.queryForObject("select id from problemas where id_origem=150",Long.class);
             db.update("update etapas_solucao set revisado=true,risco=case when ordem=2 then 'MODERADO' else 'BAIXO' end where problema_id=?",id);
@@ -53,6 +61,7 @@ record FluxoAtendimento(String api,JdbcTemplate db) {
             ler(outro,rota,404);
             agir(outro,rota,0,"INICIAR",404);
             agir(http,rota,0,"CONTINUAR",409);
+            post(http,rota+"/avaliacao","{\"nota\":5}",409);
             assertEquals("INICIAL",ler(http,rota,200).get("estado").asString());
             var primeira=agir(http,rota,0,"INICIAR",200);
             assertEquals("ETAPA",primeira.get("estado").asString());
@@ -75,6 +84,7 @@ record FluxoAtendimento(String api,JdbcTemplate db) {
             assertTrue(autorizada.get("instrucao").isString());
             assertEquals(2,autorizada.get("ordem").asInt());
             assertEquals("RESOLVIDO",agir(http,rota,3,"RESOLVIDO",200).get("estado").asString());
+            assertEquals(5,post(http,rota+"/avaliacao","{\"nota\":5}",200).get("nota").asInt());
             agir(http,rota,4,"CONTINUAR",409);
 
             rota=abrir(http,"IDENTIFICADO");
