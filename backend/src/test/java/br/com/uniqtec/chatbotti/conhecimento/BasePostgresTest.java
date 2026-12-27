@@ -28,6 +28,17 @@ class BasePostgresTest {
             assertEquals(1556,db.queryForObject("select count(*) from etapas_solucao",Integer.class));
             assertEquals(17,db.queryForObject("select count(*) from categorias",Integer.class));
             assertEquals(7,db.queryForObject("select count(*) from grupos_categoria",Integer.class));
+            var busca=new BuscaProblemas(db);
+            var impressora=busca.selecionar("Minha impressora aparece offline").getFirst();
+            assertEquals(150L,impressora.idOrigem());
+            assertEquals(150L,busca.selecionar("impresora ofline").getFirst().idOrigem());
+            assertTrue(busca.selecionar("notebook").size()<=5);
+            assertTrue(busca.selecionar("a de e o").isEmpty());
+            assertEquals(BuscaProblemas.Estado.TECNICO,busca.verificar(150,impressora.versao()));
+            assertEquals(BuscaProblemas.Estado.ALTERADO,busca.verificar(150,impressora.versao()+1));
+            db.update("update problemas set ativo=false where id_origem=150");
+            assertTrue(busca.selecionar("impressora offline").stream().noneMatch(c->c.idOrigem()==150));
+            db.update("update problemas set ativo=true where id_origem=150");
             var importador=new Importador(db,new TransactionTemplate(new DataSourceTransactionManager(ds)));
             assertEquals(256,importador.executar(new org.springframework.core.io.ClassPathResource("base/Issues.xlsx"),false).inalterados());
             var p=base.getFirst();
@@ -72,6 +83,11 @@ class BasePostgresTest {
              var http=HttpClient.newHttpClient()) {
             String api="http://127.0.0.1:"+ctx.getEnvironment().getProperty("local.server.port")+"/api/";
             var resposta=HttpResponse.BodyHandlers.ofString();
+            var post=HttpRequest.newBuilder(URI.create(api+"diagnostico")).header("Content-Type","application/json");
+            assertEquals(400,http.send(post.POST(HttpRequest.BodyPublishers.ofString("{\"relato\":\" \"}")).build(),resposta).statusCode());
+            var semTermos=http.send(post.POST(HttpRequest.BodyPublishers.ofString("{\"relato\":\"de e o\"}")).build(),resposta);
+            assertEquals(200,semTermos.statusCode());
+            assertTrue(semTermos.body().contains("DETALHAR"));
             var catalogo=http.send(HttpRequest.newBuilder(URI.create(api+"conhecimento")).build(),resposta);
             assertEquals(200,catalogo.statusCode());
             assertFalse(catalogo.body().contains("instrucao"));

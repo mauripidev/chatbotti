@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 3
+# UniqTec Chatbot TI — fase 4
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -79,9 +79,38 @@ Com JDK 25 e o Laya em localhost:8000, execute em backend para incluir o teste d
 
 Sem a propriedade, o teste real é omitido e o contrato HTTP é testado com servidor local simulado. O teste real usa os IDs 149 e 150 e espera a impressora offline (150). Ele lê LAYA_API_KEY do ambiente, se configurada. A aplicação aceita LAYA_CONNECT_TIMEOUT e LAYA_READ_TIMEOUT (3s e 30s por padrão).
 
+## Diagnóstico local
+
+A V3 requer as extensões PostgreSQL `unaccent` e `pg_trgm`. Flyway as habilita no banco da aplicação. A busca usa apenas descrições de problemas ativos, com texto normalizado e pesquisa em português. Sem correspondência de todos os termos, tenta similaridade de palavras em toda a base ativa. O limite inicial é 0,35. A ordenação desempata pelo ID de origem.
+
+No PowerShell, com a API em execução, envie apenas um relato sem informações confidenciais:
+
+```powershell
+$uri = 'http://127.0.0.1:8081/api/diagnostico'
+$corpo = @{ relato = 'Minha impressora aparece offline' } | ConvertTo-Json
+$resultado = Invoke-RestMethod -Method Post -Uri $uri -SessionVariable sessao -ContentType application/json -Body ([Text.Encoding]::UTF8.GetBytes($corpo))
+$resultado
+```
+
+Se a ação for CONFIRMAR, confira a descrição e responda na mesma sessão. O exemplo abaixo rejeita a sugestão. Use `$true` somente se o problema corresponder ao relato.
+
+```powershell
+if ($resultado.acao -eq 'CONFIRMAR') {
+    $decisao = @{ referencia = $resultado.referencia; confirmado = $false } | ConvertTo-Json
+    Invoke-RestMethod -Method Post -Uri "$uri/confirmacao" -WebSession $sessao -ContentType application/json -Body $decisao
+}
+```
+
+- DETALHAR solicita novo relato completo. Não há histórico de conversa nesta etapa.
+- CONFIRMAR apresenta uma descrição. A referência vale por cinco minutos e uma utilização na mesma sessão. Confirmações vencidas ou inválidas retornam HTTP 409.
+- TECNICO orienta procurar atendimento humano. Nenhum chamado é aberto.
+- IDENTIFICADO requer problema ativo, mesma versão, revisão integral e ausência de risco alto. Nenhum procedimento é devolvido.
+
+O relato aceita até 500 caracteres. O motor pede detalhes abaixo de 0,55 ou com margem abaixo de 0,15. Entre 0,55 e menos de 0,80 pede confirmação se a margem for suficiente. A partir de 0,80 verifica diretamente a elegibilidade. São valores experimentais. Em truncamento com mais de dois candidatos repete uma única vez com os dois primeiros. Sem decisão válida, orienta atendimento técnico.
+
 ## Próxima fase
 
-Selecionar candidatos ativos com busca textual no PostgreSQL e implementar a decisão de diagnóstico com confirmação, margem mínima e tratamento de incerteza.
+Motor de atendimento com sessão, etapas aprovadas, autorização para risco moderado e resumo para atendimento humano.
 
 ## Validação realizada durante a criação
 
