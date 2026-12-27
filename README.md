@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 2
+# UniqTec Chatbot TI — fase 3
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -8,7 +8,7 @@ Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL,
 - Flyway com tabela de problemas; importação inicial via Apache POI somente da aba **Problemas e Soluções** do arquivo fornecido.
 - A planilha original foi mantida intacta. Os 256 registros originais recebem ID de origem único e solução integral. Todos estão pendentes de revisão; a API de catálogo não expõe os procedimentos.
 - Catálogo navegável com pesquisa, categoria, paginação e indicador de revisão.
-- Cliente HTTP declarativo para consultar `GET /health` do Laya existente e painel de disponibilidade.
+- Cliente HTTP declarativo para consultar `GET /health` e classificar candidatos via `POST /v1/systemone` no Laya existente. O painel consulta apenas a disponibilidade.
 - Testes de importação e arquitetura modular.
 - PostgreSQL local em Docker Compose. Não instala outra instância do Laya.
 
@@ -63,9 +63,25 @@ O painel permite ativar ou desativar problemas, classificar cada etapa, manter p
 
 Cada solução deve começar na etapa 1 e seguir em ordem, uma numeração por linha. Falha de leitura rejeita o arquivo inteiro (um arquivo rejeitado). Falha de integridade na gravação reverte o lote e contabiliza suas linhas. Ausências não desativam registros. Mudanças reiniciam todas as revisões daquele problema. A versão também muda nas operações de revisão e ativação. Em caso de conflito, reabra o problema.
 
+## Classificação interna pelo Laya
+
+O serviço Java `ClassificadorLaya` recebe o relato e de um a cinco pares de ID de origem e descrição. O chamador deve usar apenas registros ativos do catálogo. O limite é provisório. O cliente acrescenta OUTRO e envia a pergunta em PT-BR. A integração não exige alterações no banco nem expõe nova rota pública.
+
+O resultado distingue candidato, incerteza, OUTRO, truncamento, resposta inválida e indisponibilidade. Empate ou answer_confidence abaixo de 0,55 (provisório) não retorna ID. A margem compara a escolha com a alternativa mais provável entre as demais, incluindo OUTRO. A escolha não autoriza exibir soluções. Não enviar credenciais ou dados sensíveis no relato.
+
+A ordem das alternativas influenciou a resposta no teste local. OUTRO ocupa a primeira posição. O chamador deve fornecer um LinkedHashMap por relevância, com desempate estável. Reavaliar a sensibilidade à ordem e calibrar os limiares antes de usar resultados em atendimento.
+
+Com JDK 25 e o Laya em localhost:8000, execute em backend para incluir o teste da instância real:
+
+```powershell
+.\mvnw.cmd test "-Dlaya.real=true"
+```
+
+Sem a propriedade, o teste real é omitido e o contrato HTTP é testado com servidor local simulado. O teste real usa os IDs 149 e 150 e espera a impressora offline (150). Ele lê LAYA_API_KEY do ambiente, se configurada. A aplicação aceita LAYA_CONNECT_TIMEOUT e LAYA_READ_TIMEOUT (3s e 30s por padrão).
+
 ## Próxima fase
 
-Integração de classificação do Laya com `POST /v1/systemone`, testes de contrato e validação das respostas.
+Selecionar candidatos ativos com busca textual no PostgreSQL e implementar a decisão de diagnóstico com confirmação, margem mínima e tratamento de incerteza.
 
 ## Validação realizada durante a criação
 

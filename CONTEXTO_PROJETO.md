@@ -133,3 +133,23 @@ Implementada e validada no banco e na API. Validação visual pendente. Este che
 - Corrigido erro TypeScript no tratamento de resposta vazia. npm.cmd run build passou (chunk 736 kB). git diff --check sem erros. Processos anteriores 8081/5173 preservados. Verificação temporária com SERVER_PORT=8082 e mvnw.cmd spring-boot:run em Java 25, Vite 5174 com proxy 8082. Actuator UP, catálogo 256 com grupo, Laya CPU disponível, componente Vue HTTP 200 e administração sem configuração 403. Portas padrão continuam 8081/5173 e exigem reinício do backend antigo. O acesso automatizado ao navegador estava indisponível.
 
 Próximo passo: conferir visualmente os filtros e a área técnica em ambiente de teste, sem aprovar a base real. Depois iniciar Fase 3 conforme seção 3. Continuam pendentes revisão técnica humana, autenticação individual, testes de interface, otimização de bundle e demais fases. Nenhum POST de classificação realizado nesta etapa.
+
+## 9. Fase 3 — integração Laya validada em 26/12/2026
+
+Partida no commit e9aab49. Laya em localhost:8000 respondeu ok em /health. OpenAPI laya-serve 0.1.0 confirmou /v1/systemone. Mantidos cliente declarativo, RestClient, timeouts e Bearer opcionais da configuração existente. LayaClient.java passou a representar a consulta e respostas choice, usage e routing com records. ClassificadorLaya.java é o serviço interno exportado por integracao :: laya via package-info.java. Sem rota pública de inferência, mudanças no banco, exposição de soluções ou interação com procedimentos. README atualizado. Processos Spring anteriores não reiniciados.
+
+O chamador da Fase 4 deve obter IDs reais ativos e descrições do catálogo em ordem de relevância estável. Limite inicial de 1 a 5 candidatos mais OUTRO, sem inferir limite do modelo. O serviço valida escolha, conjunto e distribuição das probabilidades, answer_confidence, descarte de tokens e truncamento. Calcula margem contra a melhor alternativa. Em empate ou abaixo de 0,55 retorna INCERTO sem ID. OUTRO, falha HTTP, timeout, truncamento e contrato inválido também não produzem candidato. Um candidato nunca equivale a autorização para mostrar etapas.
+
+Evidência com “Minha impressora aparece offline”, IDs reais 150 e 149, 76 tokens de entrada no teste direto. A primeira suíte com chamada real falhou ao esperar 150 e receber 149. POSTs controlados via Invoke-RestMethod reproduziram sensibilidade à ordem:
+
+| Ordem | Escolha | answer_confidence |
+|---|---|---|
+| 150, 149, OUTRO | 149 | 0,4595 |
+| 149, 150, OUTRO | 150 | 0,4099 |
+| OUTRO, 150, 149 | 150 | 0,6375 |
+
+Fixado OUTRO primeiro e preservada a ordem de entrada dos demais. No último cenário confidence foi 0,1761 e margem 0,4431. Teste de regressão para o erro com 0,4595. Esta amostra não comprova precisão ou superioridade de uma ordem.
+
+Em backend com Zulu 25.0.2, **mvnw.cmd -o test "-Dlaya.real=true"** passou em 11 testes, zero falhas ou omissões, incluindo arquitetura, Testcontainers PostgreSQL 17, leitor, status, servidor HTTP simulado e chamada Java real (150). O modo offline vale para dependências Maven. ClassificadorLayaTest cobre também Bearer, UTF-8, erros, timeout, limites, OUTRO e truncamento. LayaStatusControllerTest adaptado ao cliente ampliado. Acesso ao navegador ainda indisponível, validação visual da Fase 2 pendente.
+
+Próximo passo: Fase 4, seleção textual PostgreSQL de problemas ativos, desempate determinístico, fallback global, política de margem e confirmação. Avaliar variações de ordem, quantidade e truncamento com amostras PT-BR autorizadas. Manter revisão humana pendente e bloqueio de procedimentos. Sem diagnóstico automático no painel nesta fase.
