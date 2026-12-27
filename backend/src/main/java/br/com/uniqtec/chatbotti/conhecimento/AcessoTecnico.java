@@ -5,7 +5,6 @@ import java.security.MessageDigest;
 import jakarta.servlet.http.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.*;
 
@@ -18,12 +17,10 @@ class AcessoTecnico implements WebMvcConfigurer, HandlerInterceptor {
     }
 
     @Override public void addInterceptors(InterceptorRegistry registro) {
-        registro.addInterceptor(this);
+        registro.addInterceptor(this).addPathPatterns("/api/admin","/api/admin/**");
     }
 
     @Override public boolean preHandle(HttpServletRequest req,HttpServletResponse res,Object handler) {
-        if (!(handler instanceof HandlerMethod metodo)
-                || !AdministracaoController.class.isAssignableFrom(metodo.getBeanType())) return true;
         res.setHeader("Cache-Control","no-store");
         String recebido=req.getHeader("Authorization");
         if (chave.isBlank() || chave.length()<32) res.setStatus(403);

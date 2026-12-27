@@ -1,13 +1,31 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
+import Historico from './Historico.vue'
+import { dataHora, nomes } from './painel'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 import Message from 'primevue/message'
 
-type Problema={id_origem:number;descricao:string;ativo:boolean;versao:number}
+type Problema={id_origem:number;descricao:string;ativo:boolean;versao:number;categoria:string;revisado:boolean;alto:boolean;pendentes:number}
 type Etapa={ordem:number;instrucao:string;risco:string;revisado:boolean}
-type Lote={id:number;resultado:string;inseridos:number;atualizados:number;inalterados:number;rejeitados:number}
-const emitir=defineEmits(['alterado'])
+type Lote={id:number;instante:string;resultado:string;inseridos:number;atualizados:number;inalterados:number;rejeitados:number}
+type Categoria={id:number;nome:string;grupo_id:number;versao:number;total:number;liberados:number}
+type Grupos={categorias:Categoria[];grupos:{id:number;nome:string}[]}
+type Evento={instante:string;acao:string;versao:number;ordem:number;risco:string;aprovado:boolean;importacao_id:number}
+type Alteracao={id_origem:number;versao:number;acao:string}
+const conectado=ref(false)
+const aba=ref('Revisão')
+const opcoes=['Revisão','Categorias','Importações','Atendimentos']
+const grupos=ref<Grupos>({categorias:[],grupos:[]})
+const auditoria=ref<Evento[]>([])
+const alteracoes=ref<Alteracao[]>([])
+const loteAtual=ref<number>()
+const pagina=ref(0)
+const categoria=ref('')
+const filtro=ref('Todos')
+const aviso=ref('')
+const cancelamento=new AbortController()
+onUnmounted(()=>{cancelamento.abort();sair()})
 const entrada=ref<HTMLInputElement>()
 let chave=''
 const problemas=shallowRef<Problema[]>([])
@@ -16,22 +34,47 @@ const atual=ref<Problema>()
 const etapas=ref<Etapa[]>([])
 const ocupado=ref(false)
 const erro=ref('')
+const filtrados=computed(()=>problemas.value.filter(p=>{
+  if(categoria.value && categoria.value!==p.categoria) return false
+  switch(filtro.value) {
+    case 'Pendentes':return p.pendentes>0
+    case 'Risco alto':return p.alto
+    case 'Liberados':return p.ativo && p.revisado
+    case 'Inativos':return !p.ativo
+    default:return true
+  }
+}))
+const pendentes=computed(()=>problemas.value.reduce((n,p)=>n+p.pendentes,0))
+function fechar(){
+  atual.value=undefined
+  etapas.value=[]
+  auditoria.value=[]
+}
 
 function sair(){
   chave=''
+  conectado.value=false
+  fechar()
+  categoria.value=aviso.value=''
+  filtro.value='Todos'
+  aba.value='Revisão'
+  grupos.value={categorias:[],grupos:[]}
+  loteAtual.value=undefined
+  alteracoes.value=[]
   problemas.value=[]
   lotes.value=[]
-  atual.value=undefined
-  etapas.value=[]
   erro.value=''
 }
 async function api<T>(rota:string,method='GET',dados?:object):Promise<T>{
   const resposta=await fetch('/api/admin/'+rota,{method,headers:{
     Authorization:'Bearer '+chave,'Content-Type':'application/json'
-  },body:JSON.stringify(dados),cache:'no-store',redirect:'error'})
+  },body:JSON.stringify(dados),cache:'no-store',redirect:'error',
+    signal:AbortSignal.any([cancelamento.signal,AbortSignal.timeout(60000)])})
   if(!resposta.ok){
     if([401,403].includes(resposta.status)) sair()
-    throw new Error(resposta.status===409?'Versão alterada. Reabra o problema.':
+    if(resposta.status===409) fechar()
+    throw new Error(resposta.status===409?'Versão alterada. Atualize o painel antes de editar.':
+      resposta.status===400?'Verifique os filtros e os dados informados.':
       resposta.status===403?'Administração desativada.':resposta.status===401?'Acesso negado.':'Falha na operação.')
   }
   const texto=await resposta.text()
@@ -42,23 +85,55 @@ async function executar(tarefa:()=>Promise<void>){
   if(ocupado.value)return
   ocupado.value=true
   erro.value=''
+  aviso.value=''
   try{await tarefa()}catch(e){erro.value=e instanceof Error?e.message:'Falha ao conectar.'}
   finally{ocupado.value=false}
 }
 async function carregar(){
-  lotes.value=await api<Lote[]>('importacoes')
-  problemas.value=await api<Problema[]>('problemas')
+  const lista=await api<Problema[]>('problemas')
+  const classificacao=await api<Grupos>('categorias')
+  await carregarLotes(0)
+  problemas.value=lista
+  grupos.value=classificacao
+  conectado.value=true
+}
+async function carregarLotes(p:number){
+  lotes.value=await api<Lote[]>('importacoes?pagina='+p)
+  pagina.value=p
+  loteAtual.value=undefined
+  alteracoes.value=[]
+}
+function selecionar(nome:string){
+  if(ocupado.value)return
+  aba.value=nome
+  aviso.value=erro.value=''
+  fechar()
+}
+function agrupar(c:Categoria,grupo:number){
+  if(grupo===c.grupo_id || !confirm('Alterar o grupo de '+c.nome+'? A categoria original será preservada.'))return
+  executar(async()=>{
+    await api('categorias/'+c.id+'/grupo','PUT',{versao:c.versao,grupo})
+    await carregar()
+    aviso.value='Grupo atualizado.'
+  })
+}
+function verLote(id:number){
+  executar(async()=>{
+    alteracoes.value=await api<Alteracao[]>('importacoes/'+id)
+    loteAtual.value=id
+  })
 }
 function entrar(){
+  if(ocupado.value)return
   chave=entrada.value!.value
   entrada.value!.value=''
   executar(carregar)
 }
 async function abrir(p:Problema){
-  etapas.value=[]
-  atual.value=undefined
-  const detalhe=await api<{versao:number;ativo:boolean;etapas:Etapa[]}>('problemas/'+p.id_origem)
-  atual.value={...p,versao:detalhe.versao,ativo:detalhe.ativo}
+  fechar()
+  const detalhe=await api<{versao:number;ativo:boolean;descricao:string;categoria:string;etapas:Etapa[];historico:Evento[]}>('problemas/'+p.id_origem)
+  atual.value={...p,versao:detalhe.versao,ativo:detalhe.ativo,descricao:detalhe.descricao,categoria:detalhe.categoria}
+  auditoria.value=detalhe.historico
   etapas.value=detalhe.etapas
 }
 function salvar(e?:Etapa,aprovado=false){
@@ -67,43 +142,94 @@ function salvar(e?:Etapa,aprovado=false){
     const rota='problemas/'+p.id_origem+'/'
     await api(rota+(e?'etapas/'+e.ordem:'estado'),'PUT',e?
       {versao:p.versao,risco:e.risco,aprovado}:{versao:p.versao,ativo:!p.ativo})
-    emitir('alterado')
     await abrir(p)
     await carregar()
+    aviso.value=e?'Revisão da etapa '+e.ordem+' registrada.':'Estado atualizado.'
   })
 }
 function importar(){
   if(!confirm('Reimportar a planilha configurada? Alterações invalidam a revisão do problema.'))return
   executar(async()=>{
-    await api('importacoes','POST')
-    atual.value=undefined
-    etapas.value=[]
-    emitir('alterado')
+    const resultado=await api<Lote>('importacoes','POST')
+    fechar()
     await carregar()
+    if(resultado.rejeitados) erro.value=resultado.resultado
+    else aviso.value='Lote #'+resultado.id+' registrado.'
   })
 }
 </script>
 <template>
-<details class="panel tecnico" @toggle="($event.target as HTMLDetailsElement).open || (!ocupado && sair())">
-  <summary>Revisão técnica e importações</summary>
+<main class="tecnico" :aria-busy="ocupado">
+  <header><div><div class="breadcrumb">UniqTec / Acesso restrito</div><h1>Administração</h1></div>
+    <div v-if="conectado" class="linha">
+      <Button v-if="aba!=='Atendimentos'" outlined icon="pi pi-refresh" label="Atualizar" :disabled="ocupado" @click="executar(async()=>{fechar();await carregar()})"/>
+      <Button label="Sair" outlined icon="pi pi-sign-out" :disabled="ocupado" @click="sair"/>
+    </div>
+  </header>
   <Message v-if="erro" severity="error">{{erro}}</Message>
-  <form v-if="!lotes.length && !problemas.length" @submit.prevent="entrar">
-    <label>Acesso técnico local <input ref="entrada" type="password" required autocomplete="off"></label>
-    <Button label="Entrar" type="submit" :disabled="ocupado"/>
+  <Message v-if="aviso" severity="success">{{aviso}}</Message>
+  <form v-if="!conectado" class="panel acesso" @submit.prevent="entrar">
+    <i class="pi pi-lock"/>
+    <h2>Acesso técnico local</h2>
+    <p>Entre para revisar procedimentos, acompanhar importações e consultar atendimentos.</p>
+    <label>Chave de acesso<input ref="entrada" type="password" required autocomplete="off" :disabled="ocupado"></label>
+    <Button label="Entrar" type="submit" :loading="ocupado"/>
   </form>
   <template v-else>
-    <div class="acoes">
-      <Button label="Reimportar Issues.xlsx" :disabled="ocupado" @click="importar"/>
-      <Button label="Sair" outlined :disabled="ocupado" @click="sair"/>
+    <div class="metrics">
+      <div class="metric"><i class="pi pi-book"/><span>Problemas</span><strong>{{problemas.length}}</strong></div>
+      <div class="metric"><i class="pi pi-clock"/><span>Etapas pendentes</span><strong>{{pendentes}}</strong></div>
+      <div class="metric"><i class="pi pi-check-circle"/><span>Problemas liberados</span><strong>{{problemas.filter(p=>p.ativo&&p.revisado).length}}</strong></div>
     </div>
-    <details><summary>Últimas importações ({{lotes.length}})</summary>
-      <p v-for="l in lotes" :key="l.id">#{{l.id}} · {{l.resultado}} · {{l.inseridos}} novos · {{l.atualizados}} alterados · {{l.inalterados}} iguais · {{l.rejeitados}} rejeitados</p>
-    </details>
-    <Select :modelValue="problemas.find(p=>p.id_origem===atual?.id_origem)" :options="problemas" filter
+    <nav aria-label="Seções administrativas" class="secoes">
+      <button v-for="nome in opcoes" :key="nome" :aria-pressed="aba===nome" :disabled="ocupado" @click="selecionar(nome)">{{nome}}</button>
+    </nav>
+    <section class="panel">
+    <Historico v-if="aba==='Atendimentos'" :api="api" :executar="executar" :ocupado="ocupado"/>
+    <template v-else-if="aba==='Categorias'">
+      <h2>Grupos de categorias</h2>
+      <p>Os nomes originais vêm da planilha. Selecione um grupo para reorganizar o catálogo.</p>
+      <div class="rolagem"><table>
+        <thead><tr><th>Categoria original</th><th>Grupo</th><th>Problemas</th><th>Liberados</th></tr></thead>
+        <tbody><tr v-for="c in grupos.categorias" :key="c.id">
+          <td>{{c.nome}}</td><td><Select :modelValue="c.grupo_id" :options="grupos.grupos" optionLabel="nome" optionValue="id"
+            :aria-label="'Grupo de '+c.nome" :disabled="ocupado" @update:modelValue="g=>agrupar(c,g)"/></td>
+          <td>{{c.total}}</td><td>{{c.liberados}}</td>
+        </tr></tbody>
+      </table></div>
+    </template>
+    <template v-else-if="aba==='Importações'">
+      <div class="linha"><h2>Importações</h2><Button label="Reimportar Issues.xlsx" icon="pi pi-upload" :disabled="ocupado" @click="importar"/></div>
+      <p v-if="!lotes.length">Nenhuma importação registrada nesta página.</p>
+      <article v-for="l in lotes" :key="l.id">
+        <strong>#{{l.id}} · {{dataHora(l.instante)}} · {{l.resultado}}</strong>
+        <p>{{l.inseridos}} novos · {{l.atualizados}} alterados · {{l.inalterados}} iguais · {{l.rejeitados}} rejeitados</p>
+        <Button v-if="l.inseridos+l.atualizados" label="Ver alterações" text :disabled="ocupado" @click="verLote(l.id)"/>
+        <ul v-if="loteAtual===l.id"><li v-for="m in alteracoes" :key="m.id_origem">#{{m.id_origem}} · {{nomes[m.acao]}} · versão {{m.versao}}</li></ul>
+      </article>
+      <div class="linha"><Button label="Anterior" outlined :disabled="ocupado||!pagina" @click="executar(()=>carregarLotes(pagina-1))"/>
+        Página {{pagina+1}}<Button label="Próxima" outlined :disabled="ocupado||lotes.length<20" @click="executar(()=>carregarLotes(pagina+1))"/></div>
+    </template>
+    <template v-else>
+    <h2>Revisão de procedimentos</h2>
+    <div class="linha">
+      <Select v-model="categoria" :options="['',...grupos.categorias.map(c=>c.nome)]" :optionLabel="(s:string)=>s||'Todas as categorias'" aria-label="Categoria" :disabled="ocupado" @change="fechar"/>
+      <Select v-model="filtro" :options="['Todos','Pendentes','Risco alto','Liberados','Inativos']" aria-label="Situação" :disabled="ocupado" @change="fechar"/>
+      <span>{{filtrados.length}} resultado(s)</span>
+    </div>
+    <Select class="seletor" :modelValue="filtrados.find(p=>p.id_origem===atual?.id_origem)" :options="filtrados" filter
       :filterFields="['descricao','id_origem']" :disabled="ocupado" placeholder="Selecionar problema" aria-label="Problema para revisão"
       :optionLabel="(p:Problema)=>p.id_origem+' · '+(p.ativo?'':'[Inativo] ')+p.descricao"
       @update:modelValue="p=>executar(()=>abrir(p))"/>
     <template v-if="atual">
+      <h3>#{{atual.id_origem}} · {{atual.descricao}}</h3>
+      <details><summary>Últimas 50 alterações</summary>
+        <p v-if="!auditoria.length">Não há alterações registradas.</p>
+        <p v-for="a in auditoria" :key="a.versao">{{dataHora(a.instante)}} · v{{a.versao}} · {{nomes[a.acao]}}
+          <span v-if="a.ordem"> · etapa {{a.ordem}} · {{a.risco}} · {{a.aprovado?'Revisada':'Pendente'}}</span>
+          <span v-if="a.importacao_id"> · lote #{{a.importacao_id}}</span>
+        </p>
+      </details>
       <div class="acoes">Versão {{atual.versao}}
         <Button size="small" outlined :disabled="ocupado" :label="atual.ativo?'Desativar':'Reativar'" @click="salvar()"/>
       </div>
@@ -118,15 +244,33 @@ function importar(){
         </div>
       </article>
     </template>
+    </template>
+    </section>
   </template>
-</details>
+</main>
 </template>
-<style scoped>
-.tecnico{margin-top:1.5rem;padding:1.4rem}
-summary{cursor:pointer;font-weight:600;padding:.6rem 0}
-form,.acoes{display:flex;align-items:center;flex-wrap:wrap;gap:.8rem;margin:1rem 0}
-input{padding:.6rem;border:1px solid #94a3b8;border-radius:.4rem;max-width:100%}
-.p-select{max-width:100%}
-article{border-top:1px solid #dde5ed;padding-top:1rem}
-article p{white-space:pre-wrap;overflow-wrap:anywhere}
+<style>
+.tecnico{min-width:0;margin:0 auto;overflow-wrap:anywhere}
+.tecnico .acesso{max-width:430px;margin:8vh auto;display:grid;gap:16px;padding:28px}
+.acesso>i{color:#215dcc;font-size:26px}
+.tecnico summary{cursor:pointer;font-weight:600;padding:.6rem 0}
+.tecnico .linha,.tecnico .acoes,.tecnico .secoes{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
+.tecnico .filtros-admin{align-items:end}
+.tecnico label{display:grid;gap:6px;font-weight:500;max-width:100%}
+.tecnico input{font:inherit;padding:10px;border:1px solid #94a3b8;border-radius:7px;max-width:100%;min-width:0}
+.tecnico .p-select{max-width:100%}
+.tecnico .seletor{width:100%}
+.tecnico .secoes{gap:6px}
+.secoes button{padding:11px 15px;border-radius:10px;border:1px solid #d8e2f0;background:white;color:#20416e;cursor:pointer;font-weight:600}
+.secoes button[aria-pressed=true]{background:#215dcc;color:white;border-color:#215dcc}
+.tecnico .rolagem{overflow:auto;margin:16px 0}
+.tecnico table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
+.tecnico th{color:#425879;background:#f4f7fb}
+.tecnico td,.tecnico th{padding:11px;border-bottom:1px solid #e0e8f2}
+.tecnico article{border-top:1px solid #dde5ed;padding:1rem 0}
+.tecnico article p{white-space:pre-wrap}
+.tecnico li{padding:6px 0}
+.tecnico .p-message{margin-bottom:12px}
+.atalho{display:inline-block;margin-top:20px;color:#215dcc}
+@media(max-width:520px){.tecnico .secoes{display:grid;grid-template-columns:1fr 1fr}.secoes button{padding:10px 4px}}
 </style>

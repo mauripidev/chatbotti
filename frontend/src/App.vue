@@ -3,13 +3,16 @@ import { defineAsyncComponent, onUnmounted, ref, watch } from 'vue'
 import Conversa from './Conversa.vue'
 
 const Catalogo = defineAsyncComponent(() => import('./Catalogo.vue'))
+const Administracao = defineAsyncComponent(() => import('./Administracao.vue'))
+const admin = ref(false)
 const painel = ref(false)
 const chat = ref<InstanceType<typeof Conversa>>()
 watch(painel, aberto => {
   if (!aberto) chat.value?.atualizar()
 })
 function navegar() {
-  painel.value = ['#catalogo', '#integracao'].includes(location.hash)
+  admin.value = location.hash==='#administracao'
+  painel.value = admin.value || ['#catalogo', '#integracao'].includes(location.hash)
 }
 navegar()
 window.addEventListener('hashchange', navegar)
@@ -22,13 +25,15 @@ onUnmounted(() => window.removeEventListener('hashchange', navegar))
       <div class="brand"><span class="logo"><i class="pi pi-bolt"/></span><div>UniqTec<small>CHATBOT TI</small></div></div>
       <nav aria-label="Navegação">
         <a href="#atendimento" :class="{active:!painel}" :aria-current="!painel?'page':undefined"><i class="pi pi-comments"/> Atendimento</a>
-        <a href="#catalogo" :class="{active:painel}" :aria-current="painel?'page':undefined"><i class="pi pi-book"/> Base de conhecimento</a>
+        <a href="#catalogo" :class="{active:painel&&!admin}" :aria-current="painel&&!admin?'page':undefined"><i class="pi pi-book"/> Base de conhecimento</a>
+        <a href="#administracao" :class="{active:admin}" :aria-current="admin?'page':undefined"><i class="pi pi-briefcase"/> Administração</a>
         <a href="#integracao"><i class="pi pi-server"/> Integração Laya</a>
       </nav>
       <div class="sidebar-note"><i class="pi pi-lock"/> Ambiente local</div>
     </aside>
     <Conversa ref="chat" v-show="!painel"/>
-    <Catalogo v-if="painel"/>
+    <Administracao v-if="admin"/>
+    <Catalogo v-else-if="painel"/>
   </div>
 </template>
 
@@ -50,10 +55,11 @@ onUnmounted(() => window.removeEventListener('hashchange', navegar))
   .sidebar nav a {font-size:12px;padding:10px 9px;gap:6px}
   .sidebar-note,.sidebar nav a:last-child {display:none}
 }
-@media(max-width:520px){
+@media(max-width:630px){
   .sidebar {flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px 7px}
   .brand {align-self:center}
   .sidebar nav {justify-content:center}
   .sidebar nav a {justify-content:center;min-height:40px}
+  .sidebar nav a i {display:none}
 }
 </style>

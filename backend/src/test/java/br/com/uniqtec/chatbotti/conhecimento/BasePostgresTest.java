@@ -120,8 +120,44 @@ class BasePostgresTest {
             assertEquals(409,http.send(put.build(),resposta).statusCode());
             assertFalse(ctx.getBean(JdbcTemplate.class).queryForObject("select revisado from problemas where id_origem=300",Boolean.class));
             new FluxoAtendimento(api,ctx.getBean(JdbcTemplate.class)).verificar();
+            verificarPainel(http,api+"admin/",chave,ctx.getBean(JdbcTemplate.class));
         } finally {
             laya.stop(0);
         }
+    }
+
+    private void verificarPainel(HttpClient http,String api,String chave,JdbcTemplate db) throws Exception {
+        var json=new tools.jackson.databind.ObjectMapper();
+        var texto=HttpResponse.BodyHandlers.ofString();
+        for (var rota:java.util.List.of("atendimentos","categorias","importacoes/1","problemas")) {
+            var req=HttpRequest.newBuilder(URI.create(api+rota));
+            assertEquals(401,http.send(req.build(),texto).statusCode());
+            var res=http.send(req.header("Authorization","Bearer "+chave).build(),texto);
+            assertEquals(200,res.statusCode());
+            assertEquals("no-store",res.headers().firstValue("Cache-Control").orElseThrow());
+        }
+        var lista=HttpRequest.newBuilder(URI.create(api+"atendimentos?estado=TECNICO&origem=150"))
+            .header("Authorization","Bearer "+chave);
+        var res=http.send(lista.build(),texto);
+        assertFalse(res.body().contains("titular"));
+        assertFalse(res.body().contains("instrucao"));
+        var pagina=json.readTree(res.body());
+        assertTrue(pagina.get("total").asInt()>0);
+        var item=pagina.at("/itens/0");
+        assertEquals("TECNICO",item.get("estado").asString());
+        var eventos=HttpRequest.newBuilder(URI.create(api+"atendimentos/"+item.get("id").asString()));
+        assertEquals(401,http.send(eventos.build(),texto).statusCode());
+        assertTrue(http.send(eventos.header("Authorization","Bearer "+chave).build(),texto).body().contains("DIAGNOSTICO"));
+        assertEquals(400,http.send(lista.uri(URI.create(api+"atendimentos?inicio=2026-02-01&fim=2026-01-01")).build(),texto).statusCode());
+        long categoria=db.queryForObject("select min(id) from categorias",Long.class);
+        long grupo=db.queryForObject("select min(id) from grupos_categoria where id<>(select grupo_id from categorias where id=?)",Long.class,categoria);
+        var troca=HttpRequest.newBuilder(URI.create(api+"categorias/"+categoria+"/grupo"))
+            .header("Content-Type","application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString("{\"versao\":1,\"grupo\":"+grupo+"}"));
+        assertEquals(401,http.send(troca.build(),texto).statusCode());
+        troca.header("Authorization","Bearer "+chave);
+        assertEquals(200,http.send(troca.build(),texto).statusCode());
+        assertEquals(409,http.send(troca.build(),texto).statusCode());
+        assertEquals(1,db.queryForObject("select count(*) from historico_grupos where categoria_id=?",Integer.class,categoria));
     }
 }

@@ -7,7 +7,6 @@ import Tag from 'primevue/tag'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Message from 'primevue/message'
-import Administracao from './Administracao.vue'
 type Item = { id:number; categoria:string; problema:string; revisado:boolean; grupo:string }
 type Catalogo = { total:number; categorias:Record<string,number>; itens:Item[] }
 type Status = { disponivel:boolean; dispositivo:string|null }
@@ -62,7 +61,7 @@ onMounted(carregar)
         <Column header="Revisão" style="min-width:145px"><template #body="{data}"><Tag :severity="data.revisado?'success':'warn'" :value="data.revisado?'Revisado':'Pendente'"/></template></Column>
       </DataTable>
       </section>
-      <Administracao @alterado="carregar"/>
+      <a class="atalho" href="#administracao">Abrir administração técnica</a>
       <footer>UniqTec Chatbot TI · Base de conhecimento</footer>
     </main>
 </template>

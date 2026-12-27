@@ -1,4 +1,4 @@
-# UniqTec Chatbot TI — fase 6
+# UniqTec Chatbot TI — fase 7
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
@@ -66,11 +66,14 @@ Em `frontend`, execute `npm test` para os componentes Vue com Vitest e jsdom e `
 
 A aplicação é destinada ao desenvolvimento **local** (API e PostgreSQL vinculados ao loopback por padrão). Não publicar na internet. As credenciais padrão são estritamente locais. Não há geração de procedimentos, abertura de chamados nem execução de comandos nesta versão. O painel de disponibilidade do Laya confirma apenas saúde.
 
-## Revisão técnica e importações
+## Administração técnica
 
-Por padrão a administração fica desativada. Para habilitar, forneça ao processo Spring a variável de ambiente `CHATBOTTI_ADMIN_TOKEN` com um segredo aleatório exclusivo de pelo menos 32 caracteres, gerado em um gerenciador de senhas. Não o grave em arquivos, histórico de comandos ou variáveis VITE. Reinicie o backend. Abra “Revisão técnica e importações” no painel local e autentique-se com essa credencial. Use “Sair” ao terminar. O cliente mantém a chave em memória. A API exige Bearer em /api/admin. A credencial única representa o papel técnico local e não identifica pessoas.
+Por padrão a administração fica desativada. Para habilitar, forneça ao processo Spring a variável de ambiente `CHATBOTTI_ADMIN_TOKEN` com um segredo aleatório exclusivo de pelo menos 32 caracteres, gerado em um gerenciador de senhas. Não o grave em arquivos, histórico de comandos ou variáveis VITE. Reinicie o backend. Abra [Administração](http://127.0.0.1:5173/#administracao) e autentique-se com essa credencial. Use “Sair” ao terminar. O cliente mantém a chave em memória e limpa o painel ao sair ou trocar de tela. A API exige Bearer em /api/admin. A credencial única representa o papel técnico local e não identifica pessoas.
 
-O painel permite ativar ou desativar problemas, classificar cada etapa, manter pendências e consultar os últimos 20 lotes. Risco alto bloqueia o autoatendimento. Risco moderado exigirá autorização no fluxo futuro. O catálogo público não inclui instruções. A edição de conteúdo ocorre exclusivamente pela reimportação da planilha configurada. O arquivo embutido requer recompilação para refletir mudanças. Não altere o original.
+- **Revisão** permite filtrar problemas por categoria, pendências, risco alto, liberação ou inatividade. Selecione o problema para consultar as últimas 50 mudanças, ativar ou desativar o registro e revisar uma etapa por vez. Risco alto bloqueia o autoatendimento. Risco moderado exige autorização por etapa.
+- **Categorias** permite reorganizar as categorias nos grupos existentes. A V5 registra cada troca sem modificar os nomes da planilha ou aprovar procedimentos.
+- **Importações** mostra lotes em páginas de 20, contagens e IDs inseridos ou alterados. A edição do conteúdo ocorre exclusivamente pela reimportação da planilha configurada. O arquivo embutido requer recompilação para refletir mudanças. Não altere o original.
+- **Atendimentos** permite consultar históricos por período de início (horário de Brasília), estado, ID do problema ou identificador completo do atendimento. “Ver encaminhamentos” lista os registros em TECNICO. “Detalhes” exibe as transições e o motivo, sem texto dos procedimentos ou identificação da sessão. Um encaminhamento não abre chamado externo.
 
 Cada solução deve começar na etapa 1 e seguir em ordem, uma numeração por linha. Falha de leitura rejeita o arquivo inteiro (um arquivo rejeitado). Falha de integridade na gravação reverte o lote e contabiliza suas linhas. Ausências não desativam registros. Mudanças reiniciam todas as revisões daquele problema. A versão também muda nas operações de revisão e ativação. Em caso de conflito, reabra o problema.
 
@@ -139,7 +142,7 @@ Outra sessão recebe 404. Revisão antiga, ação incompatível ou consulta de e
 
 ## Próxima fase
 
-Painel administrativo completo, com manutenção e revisão controladas, histórico de atendimentos e acompanhamento das importações.
+Fase 8, autenticação individual, autorização por perfil e demais proteções antes de qualquer implantação.
 
 ## Validação realizada durante a criação
 
