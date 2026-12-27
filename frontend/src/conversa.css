@@ -1,0 +1,116 @@
+.conversa {
+  --azul: #215dcc;
+  background: radial-gradient(ellipse at 50% 28%, #fff 0, #f6f9ff 70%);
+  height: 100dvh;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+}
+.conversa .p-button {
+  background: var(--azul);
+  border-color: var(--azul);
+  color: white;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.conversa .p-button.p-button-outlined { background: white; color: #214b90; border-color: #cddbef }
+.conversa .p-button:not(:disabled):hover { background: #174da9; color: white; border-color: #174da9 }
+.conversa :focus-visible { outline: 3px solid #5283e4; outline-offset: 2px }
+.topo-chat {
+  background: white;
+  border-bottom: 1px solid #dde6f4;
+  padding: 16px clamp(18px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.topo-chat h1 { font-size: 21px; letter-spacing: -.55px; margin: 0 }
+.historico { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; overscroll-behavior: contain }
+.historico:focus-visible { outline-offset: -4px }
+.boas-vindas { margin: auto; text-align: center; width: min(100%, 550px) }
+.boas-vindas h2 { font-size: clamp(28px, 3vw, 39px); line-height: 1.2; letter-spacing: -1.4px; margin: 16px 0 10px }
+.boas-vindas p { font-size: 16px; color: #52647e }
+.exemplos { display: grid; gap: 10px; margin: 28px auto 0; max-width: 470px }
+.exemplos button {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 10px 12px;
+  border: 1px solid #dce5f4;
+  border-radius: 14px;
+  color: #233b60;
+  background: white;
+  text-align: left;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 3px 7px #14357005;
+}
+.exemplos button:hover { border-color: #739fe8; background: #f7faff }
+.exemplos i:first-child { display: grid; place-items: center; color: var(--azul); background: #edf4ff; height: 34px; border-radius: 10px }
+.exemplos i:last-child { color: #637ea3; font-size: 13px }
+.mensagens,.rodape-chat { width: min(100%, 780px); margin: 0 auto }
+.mensagens { display: grid; gap: 22px; font-size: 16px; line-height: 1.6 }
+.fala { display: grid; justify-items: start; gap: 5px; min-width: 0 }
+.fala strong { font-size: 13px; color: #425c7f; margin: 0 4px }
+.fala>div { padding: 15px 19px; border-radius: 4px 18px 18px; background: white; border: 1px solid #dce5f4; white-space: pre-line; overflow-wrap: anywhere; max-width: 92% }
+.minha { justify-items: end }
+.minha>div { background: var(--azul); color: white; border: none; border-radius: 18px 4px 18px 18px }
+.fala b { display: block; color: var(--azul); margin-bottom: 6px }
+.fala .instrucao { color: inherit; white-space: pre-wrap; margin-bottom: 14px }
+.fala .risco { color: #954a00 }
+.fala .resolvido { color: #117455 }
+.resumo { font-size: 14px; padding-top: 16px; margin-top: 14px; border-top: 1px solid #dce5f4 }
+.resumo p,.resumo small,.aguarde { color: #485f80 }
+.resumo dl { display:grid; grid-template-columns:auto 1fr; gap: 6px 14px }
+.resumo dt { font-weight: 600 }
+.resumo dd { margin: 0 }
+.rodape-chat { padding: 12px 0 26px; width: min(calc(100% - 48px),780px) }
+.compositor { display: flex; align-items: flex-end; gap: 8px; border: 1px solid #bdcee9; border-radius: 18px; background: white; padding: 14px; box-shadow: 0 8px 28px #214e9510 }
+.compositor:focus-within { border-color: var(--azul); box-shadow: 0 0 0 3px #dce9ff }
+.compositor textarea { padding: 4px 6px; color: #182d50; background: transparent; font-family: inherit; font-size: 16px; line-height: 1.45; flex: 1; min-width: 0; resize: none; border: none; outline: none!important }
+.envio,.escolhas { display: flex; align-items: center; gap: 12px }
+.envio span,#privacidade { color: #51647f; font-size: 12px }
+#privacidade { text-align: center; margin-top: 12px }
+#privacidade i { font-size: 13px; margin-right: 4px }
+.escolhas { justify-content: center; flex-wrap: wrap }
+.aviso { padding: 12px; margin-bottom: 10px; color: #8c3614; background: #fff2e9; border-radius: 10px }
+@media(max-width:840px){
+  .layout.com-chat {height: 100dvh}
+  .conversa { height: auto; flex: 1; min-height: 0 }
+  .rodape-chat { padding-bottom: max(14px,env(safe-area-inset-bottom)) }
+}
+@media(max-width:560px){
+  .topo-chat { padding: 8px 14px }
+  .topo-chat h1 { font-size: 17px }
+  .topo-chat .p-button { font-size: 12px; padding: 6px 10px; min-height: 40px }
+  .historico { padding: 16px 14px }
+  .boas-vindas svg { width: 95px; height: 68px }
+  .boas-vindas h2 { margin: 6px 0 }
+  .boas-vindas p { font-size: 14px }
+  .exemplos { margin-top: 15px; gap: 7px }
+  .exemplos button { font-size: 13px; padding: 7px; gap: 8px }
+  .rodape-chat { width: calc(100% - 24px); padding-top: 6px }
+  .compositor { padding: 9px }
+  .envio { flex-direction: column-reverse; gap: 2px }
+  .envio span { font-size: 10px }
+  .fala>div { max-width: 100%; padding: 12px 14px }
+  .resumo dl { grid-template-columns: 1fr; gap: 0 }
+  .resumo dd { margin-bottom: 6px }
+  .escolhas { gap: 6px }
+  .escolhas .p-button { flex: 1 1 auto; font-size: 13px }
+  #privacidade { margin-top: 7px }
+}
+@media(max-height:580px){
+  .boas-vindas svg { display: none }
+  .conversa { min-height: 390px }
+}
+@media(prefers-reduced-motion:reduce){
+  html { scroll-behavior:auto }
+  .conversa .pi-spin { animation:none }
+}

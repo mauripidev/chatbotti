@@ -1,10 +1,11 @@
-# UniqTec Chatbot TI — fase 5
+# UniqTec Chatbot TI — fase 6
 
 Projeto inicial Java 25 LTS, Spring Boot 4.2.1, Spring Modulith 2.2, PostgreSQL, Vue 3, TypeScript e PrimeVue. Pacote: `br.com.uniqtec.chatbotti`.
 
 ## O que está incluído
 
-- Monólito modular inicial: conhecimento e integração/Laya.
+- Monólito modular com conhecimento, integração/Laya, diagnóstico e atendimento.
+- Conversa Vue/PrimeVue em PT-BR, com confirmação, autorização, etapas e resumo para o técnico.
 - Flyway com tabela de problemas; importação inicial via Apache POI somente da aba **Problemas e Soluções** do arquivo fornecido.
 - A planilha original foi mantida intacta. Os 256 registros originais recebem ID de origem único e solução integral. Todos estão pendentes de revisão; a API de catálogo não expõe os procedimentos.
 - Catálogo navegável com pesquisa, categoria, paginação e indicador de revisão.
@@ -34,7 +35,7 @@ JDK 25 (Temurin recomendado), Docker Desktop/Compose, Node.js 24 LTS e npm. O Ma
    npm ci
    npm run dev
    ```
-4. Acesse http://localhost:5173. A API roda em http://127.0.0.1:8081 para não conflitar com o Laya em 8000.
+4. Acesse http://127.0.0.1:5173. A API usa 127.0.0.1:8081 por padrão. Se o backend estiver em outra porta, configure o proxy conforme abaixo.
 
 Linux/macOS: utilize `./mvnw spring-boot:run` no lugar de `.\mvnw.cmd`.
 
@@ -49,7 +50,17 @@ Invoke-RestMethod http://127.0.0.1:8081/api/laya/status
 
 O primeiro startup importa automaticamente a planilha em um banco vazio. Para apontar para uma cópia autorizada, defina `IMPORTACAO_ARQUIVO=file:/caminho/Issues.xlsx`. Em um banco já populado, a V2 normaliza os dados existentes e o bootstrap não reimporta. Use o painel para reimportar explicitamente. O teste de integração requer Docker Desktop e cria PostgreSQL 17 temporário com Testcontainers.
 
-O frontend usa o proxy do Vite para a porta 8081. Se modificar a porta da API, ajuste o proxy. Para alterar a URL do Laya, defina `LAYA_BASE_URL`; se configurou bearer token no Laya, defina `LAYA_API_KEY` no terminal do back-end. Não grave tokens no Git.
+Para trocar a porta do proxy do Vite, configure `CHATBOTTI_API_PORT` em `frontend/.env` ou no terminal antes de iniciar o Vite. Neste ambiente de desenvolvimento foi usado `CHATBOTTI_API_PORT=8083`. Ao retornar para a API padrão, ajuste para 8081. O proxy sempre usa o loopback. Para alterar a URL do Laya, defina `LAYA_BASE_URL`; se configurou bearer token no Laya, defina `LAYA_API_KEY` no terminal do back-end. Não grave tokens no Git.
+
+## Usar o chat
+
+A página inicial abre o atendimento. Digite até 500 caracteres ou selecione um exemplo para editar antes de enviar. Enter envia e Shift+Enter insere uma quebra de linha. Não informe dados pessoais ou credenciais. Se forem solicitados detalhes, envie o relato completo novamente.
+
+Confirme a descrição apenas se corresponder ao problema. Uma solução aprovada mostra uma etapa por vez. Para risco moderado, confirme apenas se tiver autorização. Ao terminar, escolha Resolvido, Continuar ou Preciso de técnico. No encaminhamento, apresente o resumo ao técnico. O sistema não envia o resumo automaticamente.
+
+Use Base de conhecimento para abrir o catálogo e a área técnica. Voltar ao atendimento preserva a conversa em memória. Recarregar a página ou iniciar outra conversa remove o histórico da tela. As transições gravadas no banco permanecem. Em caso de falha após uma ação, use Consultar andamento antes de continuar.
+
+Em `frontend`, execute `npm test` para os componentes Vue com Vitest e jsdom e `npm run build` para TypeScript e Vite. Os testes simulam respostas da API e não validam o layout em navegador real.
 
 ## Limites de segurança e escopo
 
@@ -128,7 +139,7 @@ Outra sessão recebe 404. Revisão antiga, ação incompatível ou consulta de e
 
 ## Próxima fase
 
-Interface de conversa Vue/PrimeVue integrada às APIs de diagnóstico e atendimento.
+Painel administrativo completo, com manutenção e revisão controladas, histórico de atendimentos e acompanhamento das importações.
 
 ## Validação realizada durante a criação
 
