@@ -175,7 +175,7 @@ Sem denominador, o painel mostra um traço. Atendimentos locais de teste também
 
 ## Próxima fase
 
-Fase 10, calibração e testes em português com relatos autorizados, medição de precisão, cobertura, rejeição, latência e erros.
+Fase 10 em andamento. A suíte do back-end passou com Laya real habilitado (15 testes, 0 falhas, 0 ignorados) e PostgreSQL 17 descartável. O benchmark sintético derivado dos 256 títulos teve recall@5 de 100% e MRR@5 tipográfico de 1,0000; ele não mede classificação ou calibração do Laya. A instância existente está em loopback com `LAYA_PRELOAD=1` e `LAYA_MODELS=multilingual`; `/health` confirma o modelo carregado e o teste de inferência real passa. Faltam relatos reais PT-BR autorizados e rotulados para calibrar o classificador. Consulte `CONTEXTO_PROJETO.md` para evidências, limites e próximo passo.
 
 ## Validação realizada durante a criação
 
@@ -183,3 +183,17 @@ Fase 10, calibração e testes em português com relatos autorizados, medição 
 - Node 24: `npm run build` aprovado, incluindo verificação TypeScript. O bundler alerta sobre o tamanho de um chunk JavaScript; otimização de carregamento fica para fase posterior.
 - A planilha embutida foi comparada byte a byte com a fornecida.
 - Não foi executado o fluxo ponta a ponta com PostgreSQL real e Laya do usuário neste ambiente. O teste de navegador também não foi realizado por indisponibilidade do executável Chromium; faça a verificação visual local.
+
+### Atualização da Fase 10 — 28/12/2026
+
+A avaliação contemplou todos os 256 registros autorizados da aba `Problemas e Soluções` (200 para calibração e 56 para validação). Como cada entrada é uma descrição do catálogo, isso não mede relatos espontâneos. Na execução completa inicial, 78/256 foram aceitos e corretos (30,5% de cobertura); a precisão entre aceitos foi 100%, mas ocorreram 177 falhas técnicas, 69,5% de rejeições e latência p95 de 30.010 ms. Os 256 registros continuam com risco PENDENTE.
+
+Foi implementada uma retentativa única para HTTP 503 acompanhada de `Retry-After` de até dois segundos. O teste simulado da regra passou. A repetição dos 256 casos está bloqueada pelo daemon Docker (HTTP 500); um teste real isolado do classificador retornou INDISPONIVEL após 38,49 s. Na última verificação, o health do Laya excedeu cinco segundos, portanto sua saúde atual não está confirmada. A Fase 10 segue em andamento. Próximo passo: restaurar Docker e Laya, repetir a avaliação integral e investigar disponibilidade, latência e estados de falha antes de calibrar limiares. Detalhes e comandos estão em `CONTEXTO_PROJETO.md`.
+
+### Resultado mais recente da Fase 10 — 28/12/2026
+
+Com Testcontainers autorizado no pipe do Docker, a avaliação completa percorreu os 256 registros da aba `Problemas e Soluções`. Foram aceitos corretamente 242 (94,5% de cobertura, 100% de precisão entre aceitos); estados: 242 CANDIDATO, 5 INCERTO, 5 INDISPONIVEL e 4 OUTRO. O gate do teste falhou pelas cinco indisponibilidades técnicas. Latência média 4,595 s, p95 8,654 s, com alguns casos perto de 30 s. Os 256 riscos continuam PENDENTE e os títulos do catálogo não representam relatos espontâneos.
+
+O Laya respondeu saudável após o benchmark, com `multilingual` e `english` carregados em CPU. O teste unitário do classificador passou (7 testes, um ignorado por não habilitar inferência real). A Fase 10 continua parcial; consultar `CONTEXTO_PROJETO.md` para resultados por divisão e categoria, comandos e próximo passo. Não liberar procedimentos pendentes.
+
+Verificação adicional: o contêiner `laya-laya-1` está `healthy`; os últimos 200 logs não explicam as cinco indisponibilidades. O teste `ClassificadorLayaTest` com `-Dlaya.real=true` passou nos 7 testes, inclusive inferência real isolada. O gate da avaliação integral continua reprovado pelas cinco falhas técnicas observadas durante carga.

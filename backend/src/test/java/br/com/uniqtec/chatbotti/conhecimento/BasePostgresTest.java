@@ -13,6 +13,10 @@ import java.net.http.*;
 import java.net.URI;
 import org.springframework.boot.SpringApplication;
 import br.com.uniqtec.chatbotti.ChatbotApplication;
+import br.com.uniqtec.chatbotti.integracao.laya.ClassificadorLaya;
+import java.text.Normalizer;
+import java.util.*;
+import java.util.stream.Collectors;
 
 class BasePostgresTest {
     @Test void migrarBase() throws Exception {
@@ -29,6 +33,8 @@ class BasePostgresTest {
             assertEquals(17,db.queryForObject("select count(*) from categorias",Integer.class));
             assertEquals(7,db.queryForObject("select count(*) from grupos_categoria",Integer.class));
             var busca=new BuscaProblemas(db);
+            avaliarBuscaSintetica(base,busca);
+            avaliarClassificadorAutorizado(base,pg);
             var impressora=busca.selecionar("Minha impressora aparece offline").getFirst();
             assertEquals(150L,impressora.idOrigem());
             assertEquals(150L,busca.selecionar("impresora ofline").getFirst().idOrigem());
@@ -54,6 +60,159 @@ class BasePostgresTest {
             testarApi(pg);
         }
     }
+
+    private void avaliarBuscaSintetica(java.util.List<Problema> base,BuscaProblemas busca) {
+        var exatas=medir(base,busca,Problema::getDescricao);
+        var semAcentos=medir(base,busca,p->Normalizer.normalize(p.getDescricao(),Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+",""));
+        var erros=medir(base,busca,BasePostgresTest::erroTipograficoSintetico);
+        System.out.printf(Locale.ROOT,
+            "Busca sintética da planilha, 256 rótulos: recall@5 exato %.2f%%, sem acentos %.2f%%, typo unitário %.2f%%; MRR@5 typo %.4f%n",
+            100*exatas.recall(),100*semAcentos.recall(),100*erros.recall(),erros.mrr());
+        assertEquals(256,exatas.total());
+        assertEquals(256,semAcentos.total());
+        assertEquals(256,erros.total());
+        assertEquals(1.0,exatas.recall(),"Consulta pelo título deve recuperar o próprio ID");
+        assertEquals(1.0,semAcentos.recall(),"Busca deve normalizar acentos");
+        assertTrue(erros.recall()>=0.90,"Analisar regressão de recuperação com erro tipográfico");
+    }
+
+    private ResultadoBusca medir(java.util.List<Problema> base,BuscaProblemas busca,
+            java.util.function.Function<Problema,String> consulta) {
+        int encontrados=0;
+        double mrr=0;
+        for(var problema:base) {
+            var candidatos=busca.selecionar(consulta.apply(problema));
+            int posicao=1;
+            for(var candidato:candidatos) {
+                if(candidato.idOrigem()==problema.getIdOrigem()) {
+                    encontrados++;
+                    mrr+=1.0/posicao;
+                    break;
+                }
+                posicao++;
+            }
+        }
+        return new ResultadoBusca(base.size(),(double)encontrados/base.size(),mrr/base.size());
+    }
+
+    private record ResultadoBusca(int total,double recall,double mrr) {}
+
+    private static String erroTipograficoSintetico(Problema problema) {
+        String descricao=Normalizer.normalize(problema.getDescricao(),Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT);
+        var palavras=new java.util.ArrayList<>(java.util.List.of(descricao.split(" ")));
+        for(int i=palavras.size()-1;i>=0;i--) {
+            String palavra=palavras.get(i).replaceAll("[^a-z0-9]","");
+            if(palavra.length()<6) continue;
+            int indice=palavras.get(i).indexOf(palavra.charAt(palavra.length()/2));
+            if(indice>=0) {
+                String original=palavras.get(i);
+                palavras.set(i,original.substring(0,indice)+original.substring(indice+1));
+                return String.join(" ",palavras);
+            }
+        }
+        return descricao;
+    }
+
+    private void avaliarClassificadorAutorizado(List<Problema> base,PostgreSQLContainer pg) {
+        if (!Boolean.getBoolean("laya.real")) return;
+        assertEquals(256,base.size(),"Conjunto autorizado da aba Problemas e Soluções");
+        var validacao=new HashSet<Long>();
+        var categorias=base.stream().collect(Collectors.groupingBy(Problema::getCategoria));
+        for(var itens:categorias.values()) {
+            itens.sort(Comparator.comparing(Problema::getIdOrigem));
+            for(int i=0;i<itens.size();i++)
+                if(itens.size()>1 && i%5==0) validacao.add(itens.get(i).getIdOrigem());
+        }
+        var argumentos=new String[]{
+            "--spring.main.web-application-type=servlet","--spring.main.banner-mode=off",
+            "--server.address=127.0.0.1","--server.port=0",
+            "--spring.datasource.url="+pg.getJdbcUrl(),"--spring.datasource.username="+pg.getUsername(),
+            "--spring.datasource.password="+pg.getPassword(),"--laya.base-url=http://127.0.0.1:8000",
+            "--laya.api-key="+System.getenv().getOrDefault("LAYA_API_KEY",""),
+            "--chatbotti.admin.inicial=benchmark",
+            "--chatbotti.admin.senha-inicial="+UUID.randomUUID()
+        };
+        try(var contexto=SpringApplication.run(ChatbotApplication.class,argumentos)) {
+            var busca=contexto.getBean(BuscaProblemas.class);
+            var classificador=contexto.getBean(ClassificadorLaya.class);
+            var riscos=mapaRiscos(contexto.getBean(JdbcTemplate.class));
+            var resultados=new ArrayList<ResultadoClassificacao>(base.size());
+            for(int i=0;i<base.size();i++) {
+                var problema=base.get(i);
+                var candidatos=busca.selecionar(problema.getDescricao());
+                var opcoes=new LinkedHashMap<Long,String>();
+                candidatos.forEach(c->opcoes.put(c.idOrigem(),c.descricao()));
+                long inicio=System.nanoTime();
+                var resultado=opcoes.isEmpty()?null:classificador.classificar(problema.getDescricao(),opcoes);
+                double ms=(System.nanoTime()-inicio)/1_000_000.0;
+                String situacao=resultado==null?"SEM_CANDIDATO":resultado.situacao().name();
+                boolean correto=resultado!=null && resultado.situacao()==ClassificadorLaya.Situacao.CANDIDATO &&
+                    Objects.equals(resultado.idOrigem(),problema.getIdOrigem());
+                String divisao=validacao.contains(problema.getIdOrigem())?"VALIDACAO":"CALIBRACAO";
+                resultados.add(new ResultadoClassificacao(problema.getCategoria(),
+                    riscos.getOrDefault(problema.getIdOrigem(),"PENDENTE"),divisao,situacao,correto,
+                    resultado==null?null:resultado.confianca(),resultado==null?null:resultado.margem(),ms));
+                if((i+1)%32==0 || i+1==base.size()) {
+                    long aceitos=resultados.stream().filter(r->r.situacao().equals("CANDIDATO")).count();
+                    System.out.printf(Locale.ROOT,"Laya autorizados %d/%d: candidatos=%d rejeicoes=%d%n",
+                        i+1,base.size(),aceitos,resultados.size()-aceitos);
+                }
+            }
+            var estados=resultados.stream().collect(Collectors.groupingBy(
+                ResultadoClassificacao::situacao,TreeMap::new,Collectors.counting()));
+            System.out.println("Laya estados autorizados "+estados);
+            imprimirResumoClassificacao("TOTAL",resultados);
+            for(String divisao:List.of("CALIBRACAO","VALIDACAO"))
+                imprimirResumoClassificacao(divisao,resultados.stream().filter(r->r.divisao().equals(divisao)).toList());
+            for(var entrada:new TreeMap<>(resultados.stream().collect(Collectors.groupingBy(
+                    ResultadoClassificacao::categoria))).entrySet())
+                imprimirResumoClassificacao("CATEGORIA "+entrada.getKey(),entrada.getValue());
+            for(String risco:List.of("ALTO","MODERADO","BAIXO","PENDENTE")) {
+                var itens=resultados.stream().filter(r->r.risco().equals(risco)).toList();
+                if(!itens.isEmpty()) imprimirResumoClassificacao("RISCO "+risco,itens);
+            }
+            long falhas=resultados.stream().filter(r->List.of("INVALIDO","INDISPONIVEL","SEM_CANDIDATO")
+                .contains(r.situacao())).count();
+            assertEquals(0,falhas,"Falhas técnicas na classificação do conjunto autorizado");
+            assertEquals(base.size(),resultados.size());
+        }
+    }
+
+    private Map<Long,String> mapaRiscos(JdbcTemplate db) {
+        var itens=db.query("""
+            select p.id_origem,case coalesce(max(case e.risco when 'ALTO' then 3
+                when 'MODERADO' then 2 when 'BAIXO' then 1 else 0 end),0)
+              when 3 then 'ALTO' when 2 then 'MODERADO' when 1 then 'BAIXO' else 'PENDENTE' end
+            from problemas p left join etapas_solucao e on e.problema_id=p.id group by p.id_origem
+            """,(rs,n)->Map.entry(rs.getLong(1),rs.getString(2)));
+        return itens.stream().collect(Collectors.toMap(Map.Entry::getKey,Map.Entry::getValue));
+    }
+
+    private void imprimirResumoClassificacao(String grupo,List<ResultadoClassificacao> itens) {
+        if(itens.isEmpty()) return;
+        long candidatos=itens.stream().filter(r->r.situacao().equals("CANDIDATO")).count();
+        long corretos=itens.stream().filter(ResultadoClassificacao::correto).count();
+        var tempos=itens.stream().map(ResultadoClassificacao::latenciaMs).sorted().toList();
+        double media=tempos.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        double p95=tempos.get((int)Math.ceil(tempos.size()*0.95)-1);
+        long rejeicoes=itens.size()-candidatos;
+        long falhas=itens.stream().filter(r->List.of("INVALIDO","INDISPONIVEL","SEM_CANDIDATO")
+            .contains(r.situacao())).count();
+        double precisao=candidatos==0?0:100.0*corretos/candidatos;
+        var scored=itens.stream().filter(r->r.confianca()!=null).toList();
+        double confianca=scored.stream().mapToDouble(ResultadoClassificacao::confianca).average().orElse(0);
+        double margem=scored.stream().filter(r->r.margem()!=null)
+            .mapToDouble(ResultadoClassificacao::margem).average().orElse(0);
+        System.out.printf(Locale.ROOT,
+            "Laya %s n=%d corretos=%d precisao=%.1f%% cobertura=%.1f%% rejeicao=%.1f%% falhas=%d confianca_media=%.3f margem_media=%.3f latencia_media=%.0fms p95=%.0fms%n",
+            grupo,itens.size(),corretos,precisao,100.0*candidatos/itens.size(),
+            100.0*rejeicoes/itens.size(),falhas,confianca,margem,media,p95);
+    }
+
+    private record ResultadoClassificacao(String categoria,String risco,String divisao,String situacao,
+            boolean correto,Double confianca,Double margem,double latenciaMs) {}
 
     private ByteArrayResource arquivo(Problema p,int... ids) throws Exception {
         try (var x=new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {

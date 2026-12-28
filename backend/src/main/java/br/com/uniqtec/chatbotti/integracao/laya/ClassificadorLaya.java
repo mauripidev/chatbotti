@@ -2,6 +2,7 @@ package br.com.uniqtec.chatbotti.integracao.laya;
 
 import java.util.*;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClientException;
 import br.com.uniqtec.chatbotti.integracao.laya.LayaClient.*;
 
@@ -33,11 +34,33 @@ public class ClassificadorLaya {
             criterios.put("PROB_"+id,descricao);
         });
         var pergunta=new Pergunta("choice","Identifique o problema de TI relatado.",criterios);
+        var consulta=new Consulta(new Estado(relato),Map.of("problema",pergunta));
+        for(int tentativa=0;tentativa<2;tentativa++) {
+            try {
+                return validar(cliente.classificar(consulta),criterios.keySet());
+            } catch (HttpServerErrorException ex) {
+                if(tentativa!=0 || ex.getStatusCode().value()!=503 || !aguardarRetry(ex))
+                    return Resultado.semCandidato(Situacao.INDISPONIVEL);
+            } catch (RestClientException ex) {
+                return Resultado.semCandidato(Situacao.INDISPONIVEL);
+            }
+        }
+        return Resultado.semCandidato(Situacao.INDISPONIVEL);
+    }
+
+    private boolean aguardarRetry(HttpServerErrorException ex) {
+        String valor=ex.getResponseHeaders().getFirst("Retry-After");
+        if(valor==null) return false;
         try {
-            var resposta=cliente.classificar(new Consulta(new Estado(relato),Map.of("problema",pergunta)));
-            return validar(resposta,criterios.keySet());
-        } catch (RestClientException ex) {
-            return Resultado.semCandidato(Situacao.INDISPONIVEL);
+            long segundos=Long.parseLong(valor.trim());
+            if(segundos<0 || segundos>2) return false;
+            if(segundos>0) Thread.sleep(segundos*1000);
+            return true;
+        } catch (NumberFormatException erro) {
+            return false;
+        } catch (InterruptedException erro) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

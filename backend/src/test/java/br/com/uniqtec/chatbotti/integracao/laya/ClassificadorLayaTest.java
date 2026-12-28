@@ -5,6 +5,7 @@ import java.net.*;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import static org.junit.jupiter.api.Assertions.*;
@@ -119,6 +120,37 @@ class ClassificadorLayaTest {
         codigo=0;
         var servico=local(Duration.ofMillis(100));
         assertEquals(INDISPONIVEL,servico.classificar(RELATO,OPCOES).situacao());
+    }
+
+    @Test void repeteUmaVezQuandoServicoInformaRetryAfter() throws Exception {
+        var chamadas=new AtomicInteger();
+        var servidorRetry=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        servidorRetry.createContext("/v1/systemone",exchange->{
+            try(exchange) {
+                exchange.getRequestBody().readAllBytes();
+                if(chamadas.incrementAndGet()==1) {
+                    exchange.getResponseHeaders().set("Retry-After","0");
+                    exchange.sendResponseHeaders(503,-1);
+                    return;
+                }
+                byte[] bytes=JSON.getBytes(UTF_8);
+                exchange.getResponseHeaders().set("Content-Type","application/json");
+                exchange.sendResponseHeaders(200,bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        servidorRetry.start();
+        try {
+            var cliente=new LayaConfiguration().layaClient(
+                URI.create("http://127.0.0.1:"+servidorRetry.getAddress().getPort()),"teste",
+                Duration.ofSeconds(3),Duration.ofSeconds(5));
+            var resultado=new ClassificadorLaya(cliente).classificar(RELATO,OPCOES);
+            assertEquals(CANDIDATO,resultado.situacao());
+            assertEquals(150L,resultado.idOrigem());
+            assertEquals(2, chamadas.get());
+        } finally {
+            servidorRetry.stop(0);
+        }
     }
 
     @Test @EnabledIfSystemProperty(named="laya.real",matches="true")
